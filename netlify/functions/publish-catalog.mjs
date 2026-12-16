@@ -50,7 +50,7 @@ export default async (request) => {
   } catch {
     return json(400, { error: "Invalid JSON payload" });
   }
-  if (body?.app !== "midnight-spares" || !Array.isArray(body.products)) return json(400, { error: "Not a Midnight Spares parts list" });
+  if (body?.app !== "midnight-spares" || !Array.isArray(body.products)) return json(400, { error: "Not an HSSE Fittings parts list" });
   if (body.products.length > MAX_PRODUCTS) return json(400, { error: `Too many products (max ${MAX_PRODUCTS})` });
 
   const seen = new Set();

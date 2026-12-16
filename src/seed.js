@@ -68,7 +68,7 @@ export function seedSettings() {
     companyName: "HSSE Consult & Trading",
     companyAddress: "10 Mikro Street, LHP\nBloemfontein",
     companyVatNo: "4920268523",
-    tradingAs: "Midnight Spares",
+    tradingAs: "HSSE Fittings",
     companyPhone: "",
     officeWhatsApp: "", // optional: number the slip is usually sent to
     slipPrefix: "MS",

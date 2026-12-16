@@ -185,7 +185,7 @@ export function exportBackup() {
 }
 
 export async function importBackup(data) {
-  if (!data || data.app !== "midnight-spares-slips") throw new Error("This is not a Midnight Spares backup file.");
+  if (!data || data.app !== "midnight-spares-slips") throw new Error("This is not an HSSE Fittings backup file.");
   for (const k of KEYS) {
     if (k === "draft" || data[k] === undefined) continue;
     state[k] = data[k];

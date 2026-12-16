@@ -1,4 +1,4 @@
-# Midnight Spares – fittings taken from the store
+# HSSE Fittings – fittings taken from the store
 
 A simple phone app: pick **who** is taking fittings, tap the **fittings and quantities**, and press **Make PDF**.
 The PDF can be **sent on WhatsApp** (the real PDF file is attached) or **saved**.

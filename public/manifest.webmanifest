@@ -1,7 +1,7 @@
 {
-  "name": "Midnight Spares",
-  "short_name": "Midnight Spares",
-  "description": "List the fittings taken from the Midnight Spares store and send them as a PDF on WhatsApp.",
+  "name": "HSSE Fittings",
+  "short_name": "HSSE Fittings",
+  "description": "List the fittings taken from the store and send them as a PDF on WhatsApp.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

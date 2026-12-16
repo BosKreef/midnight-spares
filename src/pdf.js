@@ -31,7 +31,7 @@ async function image(url) {
 const safe = (t) => String(t ?? "").replace(/[^\x20-\x7E -ÿ–—‘’“”•\n]/g, "");
 
 export function slipFileName(slip) {
-  return `${slip.number} Midnight Spares fittings.pdf`.replace(/[\\/:*?"<>|]/g, "-");
+  return `${slip.number} HSSE fittings.pdf`.replace(/[\\/:*?"<>|]/g, "-");
 }
 
 export async function buildSlipPDF(slip) {
@@ -47,7 +47,7 @@ export async function buildSlipPDF(slip) {
   const coLogo = await image("/company-logo.jpg");
   const tx = M;
   doc.setFont("helvetica", "bold").setFontSize(22).setTextColor(...TAN);
-  doc.text("MIDNIGHT SPARES", tx, 17);
+  doc.text("HSSE FITTINGS", tx, 17);
   doc.setFontSize(11).setTextColor(...DARK);
   doc.text("FITTINGS TAKEN FROM STORE", tx, 24);
   doc.setFont("helvetica", "bold").setFontSize(14).setTextColor(...DARK);
@@ -158,7 +158,7 @@ export async function buildSlipPDF(slip) {
   for (let p = 1; p <= pages; p++) {
     doc.setPage(p);
     doc.setFontSize(8).setTextColor(140);
-    doc.text(safe(`${slip.number}  -  Midnight Spares  -  page ${p} of ${pages}`), W / 2, doc.internal.pageSize.getHeight() - 8, { align: "center" });
+    doc.text(safe(`${slip.number}  -  HSSE Fittings  -  page ${p} of ${pages}`), W / 2, doc.internal.pageSize.getHeight() - 8, { align: "center" });
   }
 
   const blob = doc.output("blob");

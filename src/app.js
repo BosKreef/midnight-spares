@@ -388,7 +388,7 @@ async function getPDF(slip) {
 
 function shareText(slip) {
   const pcs = slip.items.reduce((a, it) => a + it.qty, 0);
-  return `Midnight Spares – fittings taken\n${slip.number} · ${fmtDay(slip.date)} ${fmtTime(slip.date)}\nTaken by: ${slip.takenBy}${slip.jobRef ? `\nFor: ${slip.jobRef}` : ""}\n${slip.items.length} fittings, ${pcs} pcs`;
+  return `HSSE Fittings – fittings taken\n${slip.number} · ${fmtDay(slip.date)} ${fmtTime(slip.date)}\nTaken by: ${slip.takenBy}${slip.jobRef ? `\nFor: ${slip.jobRef}` : ""}\n${slip.items.length} fittings, ${pcs} pcs`;
 }
 
 function renderDone() {
