@@ -79,7 +79,7 @@ export async function buildSlipPDF(slip) {
     safe(it.code.startsWith("NEW-") ? "new" : it.code),
     safe(it.name),
     it.qty,
-    ...(prices ? [money(it.priceIncl), money(it.qty * it.priceIncl)] : []),
+    ...(prices ? (it.priceIncl ? [money(it.priceIncl), money(it.qty * it.priceIncl)] : ["-", "-"]) : []),
   ]);
   autoTable(doc, {
     startY: y + 2,
@@ -105,7 +105,11 @@ export async function buildSlipPDF(slip) {
   doc.text(`Total: ${slip.items.length} item${slip.items.length === 1 ? "" : "s"}, ${pcs} piece${pcs === 1 ? "" : "s"}`, M, y);
   if (prices) {
     const total = slip.items.reduce((a, it) => a + it.qty * it.priceIncl, 0);
-    doc.text(`Value (incl. VAT): ${money(total)}`, W - M, y, { align: "right" });
+    doc.text(`Total (incl. VAT): ${money(total)}`, W - M, y, { align: "right" });
+    if (slip.items.some((it) => !it.priceIncl)) {
+      doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(110);
+      doc.text("- = no price on the list yet", W - M, y + 5, { align: "right" });
+    }
   }
 
   // ---- signatures (move to a new page if there's no room)

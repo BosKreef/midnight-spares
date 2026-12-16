@@ -71,7 +71,7 @@ export function seedSettings() {
     officeWhatsApp: "", // optional: number the slip is usually sent to
     slipPrefix: "MS",
     deviceCode: "", // e.g. "B" on a second phone → MS-2026-B001
-    showPrices: false, // print prices on the PDF
+    showPrices: true, // print prices on the PDF (can be switched off in Settings)
     vatRate: 15,
     pinHash: "", // empty = default PIN 2580 (protects Settings only)
     publishKey: "", // same as CATALOG_PUBLISH_KEY on Netlify

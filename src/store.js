@@ -98,6 +98,13 @@ export async function initStore() {
     await Promise.all(["settings", "catalog", "categories", "workers", "meta"].map((k) => writeKey(k, state[k])));
   }
   state.settings = { ...seedSettings(), ...state.settings };
+  // One-time: phones set up before prices became the default get prices switched on
+  if (!state.meta.pricesDefaultOn) {
+    state.settings.showPrices = true;
+    state.meta.pricesDefaultOn = true;
+    await writeKey("settings", state.settings);
+    await writeKey("meta", state.meta);
+  }
   navigator.storage?.persist?.().catch(() => {});
 }
 
