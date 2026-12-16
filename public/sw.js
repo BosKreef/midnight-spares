@@ -1,6 +1,6 @@
 // Midnight Spares service worker – lets the app open and work with no signal.
 // Bump VERSION when you change this file.
-const VERSION = "ms-v2";
+const VERSION = "ms-v3";
 const CORE = ["/", "/index.html", "/manifest.webmanifest", "/logo.jpg", "/logo-mark.png", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {

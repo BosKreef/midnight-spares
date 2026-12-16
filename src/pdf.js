@@ -1,0 +1,134 @@
+// Builds the "Fittings taken" PDF for one slip (real PDF file, A4).
+import { jsPDF } from "jspdf";
+import { autoTable } from "jspdf-autotable";
+import { state } from "./store.js";
+import { fmtDay, fmtTime, money } from "./util.js";
+
+const OLIVE = [85, 94, 68];
+const TAN = [182, 122, 75];
+const DARK = [30, 29, 27];
+
+let logoData = null;
+async function logo() {
+  if (logoData !== null) return logoData;
+  try {
+    const blob = await (await fetch("/logo.jpg")).blob();
+    logoData = await new Promise((res) => {
+      const r = new FileReader();
+      r.onload = () => res(r.result);
+      r.onerror = () => res("");
+      r.readAsDataURL(blob);
+    });
+  } catch {
+    logoData = "";
+  }
+  return logoData;
+}
+
+// Standard PDF fonts can't draw emoji or some symbols – keep text safe.
+const safe = (t) => String(t ?? "").replace(/[^\x20-\x7E -ÿ–—‘’“”•\n]/g, "");
+
+export function slipFileName(slip) {
+  return `${slip.number} Midnight Spares fittings.pdf`.replace(/[\\/:*?"<>|]/g, "-");
+}
+
+export async function buildSlipPDF(slip) {
+  const s = state.settings;
+  const prices = !!slip.showPrices;
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  const W = doc.internal.pageSize.getWidth();
+  const M = 14;
+
+  // ---- header
+  const img = await logo();
+  if (img) doc.addImage(img, "JPEG", M, 10, 26, 26);
+  const tx = img ? M + 31 : M;
+  doc.setFont("helvetica", "bold").setFontSize(20).setTextColor(...TAN);
+  doc.text("MIDNIGHT SPARES", tx, 19);
+  doc.setFontSize(11).setTextColor(...DARK);
+  doc.text("FITTINGS TAKEN FROM STORE", tx, 26);
+  doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(90);
+  doc.text(safe([s.companyName, s.companyPhone].filter(Boolean).join("  |  ")), tx, 32);
+
+  doc.setFont("helvetica", "bold").setFontSize(13).setTextColor(...DARK);
+  doc.text(safe(slip.number), W - M, 18, { align: "right" });
+  doc.setFont("helvetica", "normal").setFontSize(10).setTextColor(60);
+  doc.text(safe(fmtDay(slip.date)), W - M, 25, { align: "right" });
+  doc.text(`Time: ${fmtTime(slip.date)}`, W - M, 31, { align: "right" });
+
+  doc.setDrawColor(...TAN).setLineWidth(0.8).line(M, 40, W - M, 40);
+
+  // ---- who / what for
+  let y = 48;
+  const field = (label, value) => {
+    doc.setFont("helvetica", "bold").setFontSize(10).setTextColor(...DARK);
+    doc.text(label, M, y);
+    doc.setFont("helvetica", "normal");
+    const lines = doc.splitTextToSize(safe(value) || "-", W - M * 2 - 32);
+    doc.text(lines, M + 32, y);
+    y += 6 * lines.length;
+  };
+  field("Taken by:", slip.takenBy);
+  field("For job / site:", slip.jobRef);
+  if (slip.note) field("Note:", slip.note);
+
+  // ---- table
+  const head = [["#", "Code", "Description", "Qty", ...(prices ? ["Unit (incl.)", "Total (incl.)"] : [])]];
+  const body = slip.items.map((it, i) => [
+    i + 1,
+    safe(it.code.startsWith("NEW-") ? "new" : it.code),
+    safe(it.name),
+    it.qty,
+    ...(prices ? [money(it.priceIncl), money(it.qty * it.priceIncl)] : []),
+  ]);
+  autoTable(doc, {
+    startY: y + 2,
+    head,
+    body,
+    theme: "grid",
+    margin: { left: M, right: M },
+    styles: { font: "helvetica", fontSize: 10, cellPadding: 2.2, textColor: DARK, lineColor: [210, 205, 196], lineWidth: 0.2 },
+    headStyles: { fillColor: OLIVE, textColor: 255, fontStyle: "bold" },
+    alternateRowStyles: { fillColor: [247, 244, 238] },
+    columnStyles: {
+      0: { cellWidth: 9, halign: "center" },
+      1: { cellWidth: 30, fontSize: 8.5 },
+      3: { cellWidth: 14, halign: "center", fontStyle: "bold", fontSize: 12 },
+      ...(prices ? { 4: { cellWidth: 26, halign: "right" }, 5: { cellWidth: 28, halign: "right" } } : {}),
+    },
+  });
+
+  // ---- totals
+  y = doc.lastAutoTable.finalY + 8;
+  const pcs = slip.items.reduce((a, it) => a + it.qty, 0);
+  doc.setFont("helvetica", "bold").setFontSize(11).setTextColor(...DARK);
+  doc.text(`Total: ${slip.items.length} item${slip.items.length === 1 ? "" : "s"}, ${pcs} piece${pcs === 1 ? "" : "s"}`, M, y);
+  if (prices) {
+    const total = slip.items.reduce((a, it) => a + it.qty * it.priceIncl, 0);
+    doc.text(`Value (incl. VAT): ${money(total)}`, W - M, y, { align: "right" });
+  }
+
+  // ---- signatures (move to a new page if there's no room)
+  y += 22;
+  if (y > doc.internal.pageSize.getHeight() - 30) {
+    doc.addPage();
+    y = 30;
+  }
+  doc.setDrawColor(120).setLineWidth(0.3);
+  doc.line(M, y, M + 75, y);
+  doc.line(W - M - 75, y, W - M, y);
+  doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(90);
+  doc.text("Issued by (store)", M, y + 5);
+  doc.text(safe(`Received by: ${slip.takenBy}`), W - M - 75, y + 5);
+
+  // ---- footer on every page
+  const pages = doc.getNumberOfPages();
+  for (let p = 1; p <= pages; p++) {
+    doc.setPage(p);
+    doc.setFontSize(8).setTextColor(140);
+    doc.text(safe(`${slip.number}  -  Midnight Spares  -  page ${p} of ${pages}`), W / 2, doc.internal.pageSize.getHeight() - 8, { align: "center" });
+  }
+
+  const blob = doc.output("blob");
+  return { blob, file: new File([blob], slipFileName(slip), { type: "application/pdf" }) };
+}

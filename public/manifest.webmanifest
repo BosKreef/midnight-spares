@@ -1,7 +1,7 @@
 {
   "name": "Midnight Spares",
   "short_name": "Midnight Spares",
-  "description": "Book spares on job cards, share by WhatsApp or email, and build weekly client invoices.",
+  "description": "List the fittings taken from the Midnight Spares store and send them as a PDF on WhatsApp.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -1,17 +1,11 @@
-// Offline-first storage layer.
-//
-// Everything lives in IndexedDB (falls back to localStorage) and is held in memory
-// while the app runs. All reads/writes go through this file, so swapping to
-// Supabase / Firebase / Netlify Functions later only touches this module and sync.js.
-
-import { seedCatalog, seedCategories, seedClients, seedDepartments, seedSettings, seedWorkers } from "./seed.js";
+// Offline storage: everything is kept on the phone (IndexedDB, falls back to localStorage).
+import { seedCatalog, seedCategories, seedSettings, seedWorkers } from "./seed.js";
 import { uuid } from "./util.js";
 
-const DB_NAME = "midnight-spares";
-const DB_VERSION = 1;
+const DB_NAME = "midnight-spares-slips"; // new name: the old job-card data is not carried over
 const STORE = "kv";
-const LS_PREFIX = "midnight_spares:";
-const KEYS = ["settings", "catalog", "categories", "departments", "workers", "clients", "jobCards", "invoices", "counters", "draft", "meta"];
+const LS_PREFIX = "midnight_spares_slips:";
+const KEYS = ["settings", "catalog", "categories", "workers", "slips", "counters", "draft", "meta"];
 
 let db = null;
 const listeners = new Set();
@@ -20,23 +14,19 @@ export const state = {
   settings: null,
   catalog: [],
   categories: [],
-  departments: [],
   workers: [],
-  clients: [],
-  jobCards: [],
-  invoices: [],
-  counters: {}, // { "MS-2026": 12, "INV-2026": 3 }
-  draft: null, // unfinished job card – survives refresh
+  slips: [], // saved slips, newest first
+  counters: {},
+  draft: null, // the slip being filled in – survives refresh
   meta: {},
 };
 
-// ---------- low level ----------
 function openDB() {
   return new Promise((resolve) => {
     if (!("indexedDB" in window)) return resolve(null);
     let req;
     try {
-      req = indexedDB.open(DB_NAME, DB_VERSION);
+      req = indexedDB.open(DB_NAME, 1);
     } catch {
       return resolve(null);
     }
@@ -47,24 +37,21 @@ function openDB() {
   });
 }
 
-function idbGet(key) {
-  return new Promise((resolve) => {
-    const tx = db.transaction(STORE, "readonly");
-    const r = tx.objectStore(STORE).get(key);
+const idbGet = (key) =>
+  new Promise((resolve) => {
+    const r = db.transaction(STORE, "readonly").objectStore(STORE).get(key);
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => resolve(undefined);
   });
-}
 
-function idbSet(key, value) {
-  return new Promise((resolve, reject) => {
+const idbSet = (key, value) =>
+  new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
     tx.objectStore(STORE).put(value, key);
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);
   });
-}
 
 async function readKey(key) {
   if (db) {
@@ -83,8 +70,7 @@ async function writeKey(key, value) {
   const plain = value == null ? value : JSON.parse(JSON.stringify(value));
   if (db) {
     try {
-      await idbSet(key, plain);
-      return;
+      return await idbSet(key, plain);
     } catch (e) {
       console.warn("IndexedDB write failed, using localStorage", e);
     }
@@ -97,27 +83,21 @@ async function writeKey(key, value) {
   }
 }
 
-// ---------- public API ----------
 export async function initStore() {
   db = await openDB();
   for (const key of KEYS) {
     const v = await readKey(key);
     if (v !== undefined) state[key] = v;
   }
-  // First run → seed
   if (!state.settings) {
     state.settings = seedSettings();
     state.catalog = seedCatalog();
     state.categories = seedCategories();
-    state.departments = seedDepartments();
     state.workers = seedWorkers();
-    state.clients = seedClients();
-    state.meta = { createdAt: new Date().toISOString(), schema: 1 };
-    await Promise.all(["settings", "catalog", "categories", "departments", "workers", "clients", "meta"].map((k) => writeKey(k, state[k])));
+    state.meta = { createdAt: new Date().toISOString() };
+    await Promise.all(["settings", "catalog", "categories", "workers", "meta"].map((k) => writeKey(k, state[k])));
   }
-  // Fill any new settings keys added in later versions
   state.settings = { ...seedSettings(), ...state.settings };
-  // Ask the browser not to clear our data when space runs low
   navigator.storage?.persist?.().catch(() => {});
 }
 
@@ -134,70 +114,37 @@ function emit(key) {
   listeners.forEach((fn) => fn(key));
 }
 
-// ---------- numbering ----------
-/** Reserve the next number, e.g. MS-2026-001 or MS-2026-B001 when a device code is set. */
-export async function nextJobNumber(date = new Date()) {
+// ---------- slip numbers: MS-2026-001 (or MS-2026-B001 on a phone with letter B) ----------
+function numberParts(date) {
   const s = state.settings;
   const year = new Date(date).getFullYear();
   const dev = (s.deviceCode || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const key = `${s.jobPrefix || "MS"}-${year}-${dev}`;
-  // Never reuse a number that already exists (e.g. after a restore)
+  const prefix = (s.slipPrefix || "MS").toUpperCase();
+  return { key: `${prefix}-${year}-${dev}`, make: (i) => `${prefix}-${year}-${dev}${String(i).padStart(3, "0")}` };
+}
+
+export function peekSlipNumber(date = new Date()) {
+  const { key, make } = numberParts(date);
+  const used = new Set(state.slips.map((x) => x.number));
   let n = (state.counters[key] || 0) + 1;
-  const existing = new Set(state.jobCards.map((c) => c.number));
-  const make = (i) => `${s.jobPrefix || "MS"}-${year}-${dev}${String(i).padStart(3, "0")}`;
-  while (existing.has(make(n))) n++;
+  while (used.has(make(n))) n++;
+  return make(n);
+}
+
+export async function takeSlipNumber(date = new Date()) {
+  const { key, make } = numberParts(date);
+  const used = new Set(state.slips.map((x) => x.number));
+  let n = (state.counters[key] || 0) + 1;
+  while (used.has(make(n))) n++;
   state.counters[key] = n;
   await save("counters");
   return make(n);
 }
 
-/** Preview the number without reserving it (shown on Step 1). */
-export function peekJobNumber(date = new Date()) {
-  const s = state.settings;
-  const year = new Date(date).getFullYear();
-  const dev = (s.deviceCode || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const key = `${s.jobPrefix || "MS"}-${year}-${dev}`;
-  const existing = new Set(state.jobCards.map((c) => c.number));
-  let n = (state.counters[key] || 0) + 1;
-  const make = (i) => `${s.jobPrefix || "MS"}-${year}-${dev}${String(i).padStart(3, "0")}`;
-  while (existing.has(make(n))) n++;
-  return make(n);
+export function numberInUse(num, ignoreId = "") {
+  return state.slips.find((x) => x.number.toUpperCase() === String(num).toUpperCase() && x.id !== ignoreId);
 }
 
-export async function nextInvoiceNumber() {
-  const s = state.settings;
-  const year = new Date().getFullYear();
-  const key = `${s.invoicePrefix || "INV"}-${year}`;
-  const existing = new Set(state.invoices.map((i) => i.number));
-  let n = (state.counters[key] || 0) + 1;
-  const make = (i) => `${key}-${String(i).padStart(3, "0")}`;
-  while (existing.has(make(n))) n++;
-  state.counters[key] = n;
-  await save("counters");
-  return make(n);
-}
-
-// ---------- job cards ----------
-export function getCard(id) {
-  return state.jobCards.find((c) => c.id === id);
-}
-
-export async function upsertCard(card) {
-  card.updatedAt = new Date().toISOString();
-  card.syncState = "pending";
-  const i = state.jobCards.findIndex((c) => c.id === card.id);
-  if (i >= 0) state.jobCards[i] = card;
-  else state.jobCards.unshift(card);
-  await save("jobCards");
-  return card;
-}
-
-export async function deleteCard(id) {
-  state.jobCards = state.jobCards.filter((c) => c.id !== id);
-  await save("jobCards");
-}
-
-// ---------- lists (workers, clients, departments) ----------
 export async function addWorker(name) {
   name = String(name || "").trim();
   if (!name) return null;
@@ -209,40 +156,21 @@ export async function addWorker(name) {
   return w;
 }
 
-export async function addClient(name, site) {
-  name = String(name || "").trim();
-  if (!name) return null;
-  let c = state.clients.find((x) => x.name.toLowerCase() === name.toLowerCase());
-  if (!c) {
-    c = { id: uuid(), name, email: "", phone: "", vatNo: "", address: "", sites: [] };
-    state.clients.push(c);
-  }
-  site = String(site || "").trim();
-  if (site && !c.sites.some((s) => s.toLowerCase() === site.toLowerCase())) c.sites.push(site);
-  await save("clients");
-  return c;
-}
-
-export function findClient(name) {
-  return state.clients.find((c) => c.name.toLowerCase() === String(name || "").toLowerCase());
-}
-
-/** How often each product has been booked – used to sort "Most used". */
+/** How often each part has been taken – used for "Most used". */
 export function usageCounts() {
   const counts = {};
-  for (const c of state.jobCards) for (const it of c.items || []) counts[it.code] = (counts[it.code] || 0) + (it.qtyTaken || 0);
+  for (const s of state.slips) for (const it of s.items || []) counts[it.code] = (counts[it.code] || 0) + (it.qty || 0);
   return counts;
 }
 
-// ---------- backup ----------
 export function exportBackup() {
-  const out = { app: "midnight-spares", exportedAt: new Date().toISOString() };
+  const out = { app: "midnight-spares-slips", exportedAt: new Date().toISOString() };
   for (const k of KEYS) if (k !== "draft") out[k] = state[k];
   return out;
 }
 
 export async function importBackup(data) {
-  if (!data || data.app !== "midnight-spares") throw new Error("This is not a Midnight Spares backup file.");
+  if (!data || data.app !== "midnight-spares-slips") throw new Error("This is not a Midnight Spares backup file.");
   for (const k of KEYS) {
     if (k === "draft" || data[k] === undefined) continue;
     state[k] = data[k];

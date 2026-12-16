@@ -54,19 +54,8 @@ export function seedCategories() {
   return [...categories];
 }
 
-export function seedDepartments() {
-  return [
-    { id: "dep-emergency", name: "Emergency Call-Outs", icon: "🚨" },
-    { id: "dep-routine", name: "Routine Maintenance", icon: "🛠️" },
-    { id: "dep-pipework", name: "Pipework & Reticulation", icon: "🟫" },
-    { id: "dep-install", name: "Site Installations", icon: "🏗️" },
-    { id: "dep-valves", name: "Valves & Hydrants", icon: "🚰" },
-    { id: "dep-connections", name: "Connections & Meters", icon: "🔗" },
-  ];
-}
-
 export function seedWorkers() {
-  // Placeholder crew – replace in Office → Settings → Crew, or tap "Add my name" on Step 1.
+  // Placeholder names – replace in Settings, or tap "Add my name".
   return [
     { id: "w-1", name: "Foreman – Team A" },
     { id: "w-2", name: "Foreman – Team B" },
@@ -74,40 +63,18 @@ export function seedWorkers() {
   ];
 }
 
-export function seedClients() {
-  // Placeholder clients – edit or delete in Office → Settings → Clients.
-  return [
-    { id: "c-1", name: "Local Municipality – Water Services", email: "", phone: "", vatNo: "", address: "", sites: ["Main Reservoir", "Pump Station 2", "Township Reticulation"] },
-    { id: "c-2", name: "Riverside Estate HOA", email: "", phone: "", vatNo: "", address: "", sites: ["Gate 1", "Gate 2", "Clubhouse"] },
-    { id: "c-3", name: "Greenfields Farm", email: "", phone: "", vatNo: "", address: "", sites: ["Irrigation Line", "Borehole 1"] },
-    { id: "c-4", name: "Industrial Park Body Corporate", email: "", phone: "", vatNo: "", address: "", sites: ["Unit 12", "Main Line"] },
-  ];
-}
-
 export function seedSettings() {
   return {
     companyName: "Ruvan Construction",
     tradingAs: "Midnight Spares",
-    companyAddress: "",
     companyPhone: "",
-    companyEmail: "",
-    companyVatNo: "",
-    bankDetails: "",
-    invoiceTerms: "Payment due within 30 days of invoice date.",
+    officeWhatsApp: "", // optional: number the slip is usually sent to
+    slipPrefix: "MS",
+    deviceCode: "", // e.g. "B" on a second phone → MS-2026-B001
+    showPrices: false, // print prices on the PDF
     vatRate: 15,
-    jobPrefix: "MS",
-    deviceCode: "", // e.g. "B" on a second phone → MS-2026-B001 (stops two phones making the same number offline)
-    invoicePrefix: "INV",
-    officeEmail: "",
-    officeWhatsApp: "",
-    showPricesToCrew: false,
-    combineInvoiceLines: true,
-    callOutFee: 0,
-    pinHash: "", // empty = default PIN 2580
-    labourRate: 0, // per hour, excl. VAT – used by "Labour from job cards" on invoices
-    publishKey: "", // same as CATALOG_PUBLISH_KEY on Netlify – lets this phone publish the parts list
-    syncEnabled: false,
-    syncKey: "",
-    autoLockMinutes: 30,
+    pinHash: "", // empty = default PIN 2580 (protects Settings only)
+    publishKey: "", // same as CATALOG_PUBLISH_KEY on Netlify
+    autoLockMinutes: 15,
   };
 }
