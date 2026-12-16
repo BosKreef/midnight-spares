@@ -55,12 +55,7 @@ export function seedCategories() {
 }
 
 export function seedWorkers() {
-  // Placeholder names – replace in Settings, or tap "Add my name".
-  return [
-    { id: "w-1", name: "Foreman – Team A" },
-    { id: "w-2", name: "Foreman – Team B" },
-    { id: "w-3", name: "Standby Crew" },
-  ];
+  return [];
 }
 
 export function seedSettings() {

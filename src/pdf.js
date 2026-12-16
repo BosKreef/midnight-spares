@@ -4,8 +4,8 @@ import { autoTable } from "jspdf-autotable";
 import { state } from "./store.js";
 import { fmtDay, fmtTime, money, round2 } from "./util.js";
 
-const OLIVE = [85, 94, 68];
-const TAN = [182, 122, 75];
+const OLIVE = [45, 86, 116]; // HSSE navy
+const TAN = [45, 86, 116];
 const DARK = [30, 29, 27];
 
 const images = {};
@@ -83,6 +83,7 @@ export async function buildSlipPDF(slip) {
     y += 6 * lines.length;
   };
   field("Taken by:", slip.takenBy);
+  if (slip.storeman) field("Booked out by:", `${slip.storeman} (storeman)`);
   field("For job / site:", slip.jobRef);
   if (slip.note) field("Note:", slip.note);
 
@@ -103,7 +104,7 @@ export async function buildSlipPDF(slip) {
     margin: { left: M, right: M },
     styles: { font: "helvetica", fontSize: prices ? 9 : 10, cellPadding: 2.2, textColor: DARK, lineColor: [210, 205, 196], lineWidth: 0.2 },
     headStyles: { fillColor: OLIVE, textColor: 255, fontStyle: "bold" },
-    alternateRowStyles: { fillColor: [247, 244, 238] },
+    alternateRowStyles: { fillColor: [241, 245, 249] },
     columnStyles: {
       0: { cellWidth: 9, halign: "center" },
       1: { cellWidth: prices ? 31 : 34, fontSize: 7.5 },
@@ -150,7 +151,7 @@ export async function buildSlipPDF(slip) {
   doc.line(M, y, M + 75, y);
   doc.line(W - M - 75, y, W - M, y);
   doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(90);
-  doc.text("Issued by (store)", M, y + 5);
+  doc.text(safe(slip.storeman ? `Booked out by (storeman): ${slip.storeman}` : "Booked out by (storeman)"), M, y + 5);
   doc.text(safe(`Received by: ${slip.takenBy}`), W - M - 75, y + 5);
 
   // ---- footer on every page

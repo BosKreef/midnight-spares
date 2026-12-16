@@ -6,7 +6,7 @@ The PDF can be **sent on WhatsApp** (the real PDF file is attached) or **saved**
 It works without signal, and everything is kept on the phone. Install it with **Add to Home screen**.
 
 ## How to use
-1. **New Slip:** tap your name, optionally type the job or site, and pick fittings. You can use ⭐ Quick fittings, the type tabs, or search, then the big − / + buttons.
+1. **New Slip:** type the name of the person taking the fittings and the storeman booking them out (the storeman's name is remembered for the next slip, and names used before are suggested as you type), optionally type the job or site, and pick fittings. You can use ⭐ Quick fittings, the type tabs, or search, then the big − / + buttons.
 2. Press **📄 Make PDF**.
 3. Press **💬 Send PDF on WhatsApp**. The phone's share screen opens: pick WhatsApp, then the person or group. Or press **⬇ Save PDF**.
 4. **Recent:** every slip made on this phone, to send or save again.
@@ -16,8 +16,7 @@ Other things you can do:
 - **A fitting that isn't on the list:** search for it, then tap **＋ Add**. It goes on the slip straight away.
 
 ## Settings (PIN 2580 – change it!)
-- **Details on the PDF:** company name, phone, VAT %, and prices on the PDF (on by default: unit price excl. and incl. VAT, line totals, then total excl. VAT, VAT and total incl. VAT).
-- **Names:** the people who take fittings.
+- **Details on the PDF:** company name, address, VAT number, phone, VAT %, and prices on the PDF (on by default: unit price excl. and incl. VAT, line totals, then total excl. VAT, VAT and total incl. VAT).
 - **Fittings & prices:** the 106 Odyssey products in 14 types.
   - Each type has **＋ Add here**.
   - Set the price, ⭐ (Quick strip) and On/Off for each fitting.

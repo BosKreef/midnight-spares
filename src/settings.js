@@ -1,6 +1,6 @@
 // Settings (behind the office PIN): company details, names, fittings & prices, sharing the list, backup.
 import { state, save, exportBackup, importBackup } from "./store.js";
-import { esc, uuid, round2, toDateInput, fmtDate, downloadFile, toCSV, parseCSV, toInt } from "./util.js";
+import { esc, round2, toDateInput, fmtDate, downloadFile, toCSV, parseCSV, toInt } from "./util.js";
 import { toast, modal, confirmBox, promptBox } from "./ui.js";
 import { isOfficeUnlocked, verifyOfficePin, lockOffice, touchOffice, usingDefaultPin, changeOfficePin } from "./pin.js";
 import { publishCatalog, checkForCatalogUpdate, unpublishedCount } from "./catalogSync.js";
@@ -33,15 +33,6 @@ export function renderSettings(root) {
       ${f("officeWhatsApp", "Office WhatsApp number (for computers without sharing)", { type: "tel", ph: "082 123 4567" })}
       <div class="row">${f("slipPrefix", "Slip number start", { max: 6 })}${f("deviceCode", "This phone's letter (optional)", { max: 2, ph: "e.g. B" })}</div>
       <p class="muted small">More than one phone? Give each its own letter so numbers never clash: MS-2026-B001.</p>
-    </details>
-
-    <details class="panel">
-      <summary>👷 Names (${state.workers.length})</summary>
-      <div class="list-ed">${state.workers.map((w) => `
-        <div class="le-row"><span>${esc(w.name)}</span>
-          <button type="button" class="btn btn-ghost btn-sm" data-rename="${esc(w.id)}">Rename</button>
-          <button type="button" class="icon-btn" data-delname="${esc(w.id)}" aria-label="Delete">🗑</button></div>`).join("")}</div>
-      <button type="button" class="btn btn-ghost" data-act="add-name">＋ Add name</button>
     </details>
 
     <details class="panel" id="catalog-panel">
@@ -137,31 +128,11 @@ export function renderSettings(root) {
     if (!t) return;
     const ds = t.dataset;
     if (ds.addIn) return addFitting(root, ds.addIn);
-    if (ds.rename) {
-      const w = state.workers.find((x) => x.id === ds.rename);
-      const name = await promptBox("Rename", "New name", w.name);
-      if (name) { w.name = name; await save("workers"); renderSettings(root); }
-      return;
-    }
-    if (ds.delname) {
-      const w = state.workers.find((x) => x.id === ds.delname);
-      if (await confirmBox("Remove name?", `Remove ${w.name} from the list?`, "Remove", "Keep", true)) {
-        state.workers = state.workers.filter((x) => x.id !== w.id);
-        await save("workers");
-        renderSettings(root);
-      }
-      return;
-    }
     switch (ds.act) {
       case "lock":
         lockOffice();
         toast("Locked 🔒");
         return renderPin(root);
-      case "add-name": {
-        const name = await promptBox("Add name", "Name and surname");
-        if (name) { state.workers.push({ id: uuid(), name }); await save("workers"); renderSettings(root); }
-        return;
-      }
       case "publish": {
         if (!s.publishKey) return toast("Type the publish key first (bottom of this section)", "err", 5000);
         t.disabled = true;
@@ -196,9 +167,9 @@ export function renderSettings(root) {
         return downloadFile(`midnight-spares-fittings-${toDateInput()}.csv`, toCSV(rows), "text/csv");
       }
       case "export-slips": {
-        const rows = [["Slip", "Date", "Time", "Taken by", "Job / site", "Code", "Fitting", "Qty", "Price incl", "Note"]];
+        const rows = [["Slip", "Date", "Time", "Taken by", "Storeman", "Job / site", "Code", "Fitting", "Qty", "Price incl", "Note"]];
         for (const sl of state.slips)
-          for (const it of sl.items) rows.push([sl.number, fmtDate(sl.date), new Date(sl.date).toTimeString().slice(0, 5), sl.takenBy, sl.jobRef, it.code, it.name, it.qty, it.priceIncl, sl.note]);
+          for (const it of sl.items) rows.push([sl.number, fmtDate(sl.date), new Date(sl.date).toTimeString().slice(0, 5), sl.takenBy, sl.storeman || "", sl.jobRef, it.code, it.name, it.qty, it.priceIncl, sl.note]);
         return downloadFile(`midnight-spares-slips-${toDateInput()}.csv`, toCSV(rows), "text/csv");
       }
       case "backup":

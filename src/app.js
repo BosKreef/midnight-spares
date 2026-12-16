@@ -1,5 +1,5 @@
 // The whole app: one slip screen → PDF → WhatsApp / Save.  Plus "Recent" and "Settings".
-import { state, save, peekSlipNumber, takeSlipNumber, numberInUse, addWorker, usageCounts } from "./store.js";
+import { state, save, peekSlipNumber, takeSlipNumber, numberInUse, usageCounts } from "./store.js";
 import { esc, uuid, debounce, toInt, sizeOf, fmtDay, fmtTime, fmtDateTime, waNumber, downloadFile } from "./util.js";
 import { toast, modal, confirmBox, promptBox } from "./ui.js";
 import { CATEGORY_ICONS } from "./seed.js";
@@ -14,7 +14,7 @@ let doneId = null;
 const persist = debounce(() => save("draft"), 250);
 
 function newDraft() {
-  return { id: uuid(), takenBy: state.meta.lastTakenBy || "", jobRef: "", note: "", items: {}, tab: state.categories.includes("Couplings") ? "Couplings" : state.categories[0], search: "", manualNumber: "" };
+  return { id: uuid(), takenBy: "", storeman: state.meta.lastStoreman || "", jobRef: "", note: "", items: {}, tab: state.categories.includes("Couplings") ? "Couplings" : state.categories[0], search: "", manualNumber: "" };
 }
 const d = () => state.draft;
 
@@ -40,11 +40,28 @@ export function render() {
 function picked() {
   return Object.entries(d().items).filter(([, q]) => q > 0);
 }
-const canMake = () => !!d().takenBy && picked().length > 0;
+const has = (v) => !!(v || "").trim();
+const canMake = () => has(d().takenBy) && has(d().storeman) && picked().length > 0;
+function hintText() {
+  const dr = d();
+  if (!has(dr.takenBy)) return "Type the name of the person taking the fittings.";
+  if (!has(dr.storeman)) return "Type the storeman's name.";
+  return "Add at least one fitting.";
+}
+// names used before on this phone, newest first (for the suggestion list)
+function pastNames(field) {
+  const seen = new Set();
+  const out = [];
+  for (const sl of state.slips) {
+    const n = (sl[field] || "").trim();
+    if (n && !seen.has(n.toLowerCase())) { seen.add(n.toLowerCase()); out.push(n); }
+    if (out.length >= 30) break;
+  }
+  return out;
+}
 
 function renderSlip() {
   const dr = d();
-  const workers = [...state.workers].sort((a, b) => (a.name === state.meta.lastTakenBy ? -1 : b.name === state.meta.lastTakenBy ? 1 : 0));
   root.innerHTML = `
     <section class="slip">
       <div class="slip-no">
@@ -56,15 +73,17 @@ function renderSlip() {
       </div>
 
       <h2 class="q"><span class="num">1</span> Who is taking the fittings?</h2>
-      <div class="tile-grid names">
-        ${workers.map((w) => `<button type="button" class="tile ${dr.takenBy === w.name ? "sel" : ""}" data-who="${esc(w.name)}">${esc(w.name)}</button>`).join("")}
-        <button type="button" class="tile tile-add" data-act="add-name">＋ Add my name</button>
-      </div>
+      <input class="input" id="taken-by" list="dl-taken" maxlength="80" value="${esc(dr.takenBy)}" placeholder="Name and surname" autocomplete="off" autocapitalize="words" />
+      <datalist id="dl-taken">${pastNames("takenBy").map((n) => `<option value="${esc(n)}"></option>`).join("")}</datalist>
 
-      <h2 class="q"><span class="num">2</span> For which job or site? <small>(optional)</small></h2>
+      <h2 class="q"><span class="num">2</span> Storeman booking out</h2>
+      <input class="input" id="storeman" list="dl-store" maxlength="80" value="${esc(dr.storeman || "")}" placeholder="Storeman's name and surname" autocomplete="off" autocapitalize="words" />
+      <datalist id="dl-store">${pastNames("storeman").map((n) => `<option value="${esc(n)}"></option>`).join("")}</datalist>
+
+      <h2 class="q"><span class="num">3</span> For which job or site? <small>(optional)</small></h2>
       <input class="input" id="job-ref" maxlength="120" value="${esc(dr.jobRef)}" placeholder="e.g. Burst at Riverside Estate, gate 2" autocomplete="off" />
 
-      <h2 class="q"><span class="num">3</span> Pick the fittings</h2>
+      <h2 class="q"><span class="num">4</span> Pick the fittings</h2>
       <div id="picker">${pickerHTML()}</div>
 
       <details class="note-box" ${dr.note ? "open" : ""}>
@@ -78,7 +97,7 @@ function renderSlip() {
         <button type="button" class="btn btn-ghost btn-lg" data-act="clear">Clear</button>
         <button type="button" class="btn btn-save btn-lg grow" data-act="make" ${canMake() ? "" : "disabled"}>📄 Make PDF</button>
       </div>
-      ${canMake() ? "" : `<div class="bar-hint">👉 ${!dr.takenBy ? "Tap your name at the top." : "Add at least one fitting."}</div>`}
+      ${canMake() ? "" : `<div class="bar-hint">👉 ${hintText()}</div>`}
     </div>`;
   wireSlip();
 }
@@ -163,7 +182,7 @@ function refreshBar() {
   if (canMake()) hint?.remove();
   else if (!hint) bar.insertAdjacentHTML("beforeend", `<div class="bar-hint"></div>`);
   const h = bar.querySelector(".bar-hint");
-  if (h) h.textContent = `👉 ${!d().takenBy ? "Tap your name at the top." : "Add at least one fitting."}`;
+  if (h) h.textContent = `👉 ${hintText()}`;
   root.querySelectorAll("[data-quick]").forEach((b) => {
     const q = d().items[b.dataset.quick] || 0;
     b.classList.toggle("has", q > 0);
@@ -270,7 +289,8 @@ async function makePDF() {
     number,
     numberTyped: !!dr.manualNumber,
     date: new Date().toISOString(),
-    takenBy: dr.takenBy,
+    takenBy: dr.takenBy.trim(),
+    storeman: (dr.storeman || "").trim(),
     jobRef: dr.jobRef.trim(),
     note: dr.note.trim(),
     showPrices: !!state.settings.showPrices,
@@ -282,7 +302,7 @@ async function makePDF() {
   };
   state.slips.unshift(slip);
   await save("slips");
-  state.meta.lastTakenBy = dr.takenBy;
+  state.meta.lastStoreman = slip.storeman;
   await save("meta");
   state.draft = newDraft();
   await save("draft");
@@ -314,12 +334,6 @@ function wireSlip() {
     const t = e.target.closest("button");
     if (!t) return;
     const ds = t.dataset;
-    if (ds.who) {
-      dr.takenBy = dr.takenBy === ds.who ? "" : ds.who;
-      persist();
-      root.querySelectorAll("[data-who]").forEach((b) => b.classList.toggle("sel", b.dataset.who === dr.takenBy));
-      return refreshBar();
-    }
     if (ds.tab) {
       dr.tab = ds.tab;
       dr.search = "";
@@ -339,13 +353,6 @@ function wireSlip() {
       case "make": return makePDF();
       case "list": return showList();
       case "add-part": return addPart();
-      case "add-name": {
-        const name = await promptBox("Add your name", "Name and surname", "", { placeholder: "e.g. Sipho Dlamini" });
-        if (!name) return;
-        dr.takenBy = (await addWorker(name)).name;
-        persist();
-        return renderSlip();
-      }
       case "type-number": {
         const v = await promptBox("Slip number", "Type the number you want on this slip", dr.manualNumber, { placeholder: "e.g. 004512" });
         if (!v) return;
@@ -370,6 +377,8 @@ function wireSlip() {
         return;
     }
   };
+  root.querySelector("#taken-by").addEventListener("input", (e) => { dr.takenBy = e.target.value; persist(); refreshBar(); });
+  root.querySelector("#storeman").addEventListener("input", (e) => { dr.storeman = e.target.value; persist(); refreshBar(); });
   root.querySelector("#job-ref").addEventListener("input", (e) => { dr.jobRef = e.target.value; persist(); });
   root.querySelector("#note").addEventListener("input", (e) => { dr.note = e.target.value; persist(); });
   wirePicker();
@@ -388,7 +397,7 @@ async function getPDF(slip) {
 
 function shareText(slip) {
   const pcs = slip.items.reduce((a, it) => a + it.qty, 0);
-  return `HSSE Fittings – fittings taken\n${slip.number} · ${fmtDay(slip.date)} ${fmtTime(slip.date)}\nTaken by: ${slip.takenBy}${slip.jobRef ? `\nFor: ${slip.jobRef}` : ""}\n${slip.items.length} fittings, ${pcs} pcs`;
+  return `HSSE Fittings – fittings taken\n${slip.number} · ${fmtDay(slip.date)} ${fmtTime(slip.date)}\nTaken by: ${slip.takenBy}${slip.storeman ? `\nBooked out by: ${slip.storeman}` : ""}${slip.jobRef ? `\nFor: ${slip.jobRef}` : ""}\n${slip.items.length} fittings, ${pcs} pcs`;
 }
 
 function renderDone() {
@@ -401,7 +410,7 @@ function renderDone() {
       <div class="done-tick" aria-hidden="true">✓</div>
       <h1>PDF ready</h1>
       <div class="done-number">${esc(slip.number)}</div>
-      <p class="muted">${esc(slip.takenBy)} · ${slip.items.length} fittings · ${pcs} pcs<br/>${esc(fmtDateTime(slip.date))}${slip.jobRef ? `<br/>${esc(slip.jobRef)}` : ""}</p>
+      <p class="muted">Taken by ${esc(slip.takenBy)}${slip.storeman ? `<br/>Booked out by ${esc(slip.storeman)}` : ""}<br/>${slip.items.length} fittings · ${pcs} pcs<br/>${esc(fmtDateTime(slip.date))}${slip.jobRef ? `<br/>${esc(slip.jobRef)}` : ""}</p>
       <button type="button" class="btn btn-xl btn-wa" data-act="wa" disabled>💬 Send PDF on WhatsApp</button>
       <button type="button" class="btn btn-xl btn-mail" data-act="save" disabled>⬇ Save PDF</button>
       <button type="button" class="btn btn-ghost btn-lg" data-act="open" disabled>👁 Look at the PDF</button>
@@ -467,7 +476,7 @@ function renderRecent() {
     </section>`;
   const draw = (q = "") => {
     q = q.trim().toLowerCase();
-    const rows = list.filter((s) => !q || [s.number, s.takenBy, s.jobRef, s.note, ...s.items.map((i) => i.name)].join(" ").toLowerCase().includes(q));
+    const rows = list.filter((s) => !q || [s.number, s.takenBy, s.storeman, s.jobRef, s.note, ...s.items.map((i) => i.name)].join(" ").toLowerCase().includes(q));
     lastDay = "";
     root.querySelector("#r-list").innerHTML = !list.length
       ? `<div class="empty big">No slips yet.<br/><button type="button" class="btn btn-primary btn-lg" data-go="slip">📄 Make the first one</button></div>`
