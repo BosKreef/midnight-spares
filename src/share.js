@@ -39,12 +39,15 @@ export function jobCardWhatsAppText(card, { prices = false } = {}) {
     `📍 Client: ${card.clientName}${card.siteName ? ` – ${card.siteName}` : ""}`,
   ];
   if (card.locationNote) lines.push(`📝 Location: ${card.locationNote}`);
+  if (card.workOrder) lines.push(`🔖 Work order: ${card.workOrder}`);
+  if (card.labourHours) lines.push(`⏱ Hours on site: ${card.labourHours}${card.crewCount ? ` × ${card.crewCount} crew` : ""}`);
+  if (card.vehicleReg) lines.push(`🚚 Vehicle: ${card.vehicleReg}`);
   lines.push(`👷 Foreman: ${card.foremanName}`, `Status: ${STATUSES[card.status]?.short || card.status}`, ``, `*Fittings / Spares (${t.pieces} pcs):*`);
   for (const it of card.items) {
     const used = it.qtyUsed ?? it.qtyTaken;
     const usedTxt = used !== it.qtyTaken ? ` (used ${used}, returned ${it.qtyTaken - used})` : "";
     const priceTxt = prices ? ` @ ${money(it.unitPriceIncl)}` : "";
-    lines.push(`• ${it.qtyTaken} × ${it.name}${priceTxt}${usedTxt}`);
+    lines.push(`• ${it.qtyTaken} × ${it.name}${it.newPart ? " 🆕 NEW PART – please add to list" : ""}${priceTxt}${usedTxt}`);
   }
   if (prices) lines.push(``, `Value used (incl. VAT): ${money(t.valueIncl)}`);
   if (card.notes) lines.push(``, `Notes: ${card.notes}`);
@@ -59,7 +62,7 @@ export function jobCardEmailText(card, { prices = false } = {}) {
     const used = it.qtyUsed ?? it.qtyTaken;
     const extra = used !== it.qtyTaken ? `  (used ${used}, returned ${it.qtyTaken - used})` : "";
     const priceTxt = prices ? `  @ ${money(it.unitPriceIncl)}` : "";
-    return `  ${String(it.qtyTaken).padStart(3)} x ${it.name} [${it.code}]${priceTxt}${extra}`;
+    return `  ${String(it.qtyTaken).padStart(3)} x ${it.name} [${it.code}]${it.newPart ? " (NEW PART - please add to list)" : ""}${priceTxt}${extra}`;
   });
   return [
     `JOB CARD ${card.number}`,
@@ -71,6 +74,9 @@ export function jobCardEmailText(card, { prices = false } = {}) {
     `Site        : ${card.siteName || "-"}`,
     `Location    : ${card.locationNote || "-"}`,
     `Foreman     : ${card.foremanName}`,
+    `Work order  : ${card.workOrder || "-"}`,
+    `Hours/crew  : ${card.labourHours ? `${card.labourHours} h${card.crewCount ? ` x ${card.crewCount} crew` : ""}` : "-"}`,
+    `Vehicle     : ${card.vehicleReg || "-"}`,
     `Status      : ${STATUSES[card.status]?.label || card.status}`,
     ``,
     `FITTINGS / SPARES (${t.lines} lines, ${t.pieces} pcs)`,

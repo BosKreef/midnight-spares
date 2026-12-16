@@ -1,6 +1,6 @@
 // Midnight Spares service worker – lets the app open and work with no signal.
 // Bump VERSION when you change this file.
-const VERSION = "ms-v1";
+const VERSION = "ms-v2";
 const CORE = ["/", "/index.html", "/manifest.webmanifest", "/logo.jpg", "/logo-mark.png", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
@@ -29,6 +29,20 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.pathname.startsWith("/.netlify/")) return; // never cache the sync API
+
+  // Live parts list: always try the network first, fall back to the last copy
+  if (url.pathname === "/catalog.json") {
+    e.respondWith(
+      fetch(req)
+        .then((res) => {
+          const copy = res.clone();
+          if (res.ok) caches.open(VERSION).then((c) => c.put("/catalog.json", copy));
+          return res;
+        })
+        .catch(() => caches.match("/catalog.json"))
+    );
+    return;
+  }
 
   // Pages: network first (get updates), fall back to cached app shell when offline
   if (req.mode === "navigate") {

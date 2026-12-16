@@ -87,6 +87,7 @@ export default async (request) => {
     qty_taken: Math.max(0, Math.round(num(it?.qty_taken))),
     qty_used: Math.max(0, Math.round(num(it?.qty_used ?? it?.qty_taken))),
     unit_price_incl: Math.max(0, num(it?.unit_price_incl)),
+    new_part: !!it?.new_part,
   }));
 
   // Normalised record – retries/edits upsert on `id`, so no duplicates
@@ -104,6 +105,11 @@ export default async (request) => {
     site_name: str(card.site_name, 200),
     location_note: str(card.location_note, 500),
     notes: str(card.notes, 2000),
+    work_order: str(card.work_order, 40),
+    labour_hours: Math.min(1000, Math.max(0, num(card.labour_hours))),
+    crew_count: Math.min(100, Math.max(0, Math.round(num(card.crew_count)))),
+    vehicle_reg: str(card.vehicle_reg, 20),
+    number_typed: !!card.number_typed,
     items,
     invoice_id: card.invoice_id && UUID_RE.test(String(card.invoice_id)) ? String(card.invoice_id) : null,
     device_code: str(card.device_code, 10),

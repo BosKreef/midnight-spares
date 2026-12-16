@@ -26,13 +26,24 @@ create table if not exists public.job_cards (
   notes            text not null default '',
   items            jsonb not null default '[]'::jsonb,
   invoice_id       uuid,
-  device_code      text not null default ''
+  device_code      text not null default '',
+  work_order       text not null default '',
+  labour_hours     numeric(6,2) not null default 0,
+  crew_count       integer not null default 0,
+  vehicle_reg      text not null default '',
+  number_typed     boolean not null default false
 );
 
 -- If you already created the old table, these bring it up to date safely:
 alter table public.job_cards add column if not exists job_date    timestamptz not null default now();
 alter table public.job_cards add column if not exists notes       text not null default '';
 alter table public.job_cards add column if not exists device_code text not null default '';
+alter table public.job_cards add column if not exists work_order   text not null default '';
+alter table public.job_cards add column if not exists labour_hours numeric(6,2) not null default 0;
+alter table public.job_cards add column if not exists crew_count   integer not null default 0;
+alter table public.job_cards add column if not exists vehicle_reg  text not null default '';
+alter table public.job_cards add column if not exists number_typed boolean not null default false;
+create index if not exists job_cards_work_order_idx on public.job_cards (work_order);
 
 -- Not unique on purpose: two phones without a device code could both make MS-2026-001 offline;
 -- a unique index would then block that card from ever syncing. Rows are unique by id.

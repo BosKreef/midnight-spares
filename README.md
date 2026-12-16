@@ -40,6 +40,33 @@ Prices are the Odyssey **selling price incl. VAT**. Invoices show them excl. VAT
 To update prices later, save the Odyssey product list as CSV and use **Settings → Spares & prices → Import products CSV**.
 One item (`MSRF080050C`, 80x50 reducer) has a R 0.00 price in Odyssey. The invoice builder warns you about it.
 
+## Typing a job card number by hand
+On Step 1 tap **✎ Type number from paper card** to use the number from a paper job card book (e.g. `004512`).
+The app refuses numbers already used. The office can also correct a number later (Job Cards → open card → **Change number**, office unlocked).
+
+## Adding new parts (shared with every phone)
+- **Crew, on Step 4:** search for the part. If it isn't there, tap **＋ Add it**, type size + name, pick the category, and enter how many. It goes on the job card straight away, and on the WhatsApp/email message it is marked 🆕 NEW PART.
+- **Office:** in **Settings → Spares & prices**, every category has **＋ Add part here**. Set the price, and the ⭐ Quick and On/Off switches.
+- Changes stay on that phone (marked `new` / `changed`) until the office taps **📤 Publish to all phones**. That saves the list to `public/catalog.json` in GitHub. Every phone checks for a new list when opened, when signal returns, and every 5 minutes, so it shows up within a minute.
+- You can also edit `public/catalog.json` directly on github.com. Change the `"version"` date to a newer one so phones pick it up.
+- A new part a crew member added without a price shows as R 0.00 on the invoice. Tap its price there and it is saved to the parts list too.
+
+### One-time setup for publishing (Netlify → Site configuration → Environment variables)
+| Variable | Value |
+|---|---|
+| `GITHUB_TOKEN` | A GitHub *fine-grained* token: github.com → Settings → Developer settings → Fine-grained tokens. Repository access: only `midnight-spares`. Permission: **Contents: Read and write**. |
+| `GITHUB_REPO` | `BosKreef/midnight-spares` |
+| `GITHUB_BRANCH` | `main` (optional) |
+| `CATALOG_PUBLISH_KEY` | A long random phrase. Type the same phrase on the office phone in **Settings → Cloud & sharing → Publish key**. |
+
+Redeploy once after adding them. Without them, the app still works and phones use the list that was deployed.
+
+## Extra job details
+Step 5 has optional **client work order no.**, **hours on site**, **crew on site** and **vehicle reg**.
+- Work orders are printed on the invoice.
+- Hours × crew can be added in one tap: **＋ Labour from job cards**, at the **labour rate** set in Settings.
+- All of them appear in shares, the CSV export and the database.
+
 ## Backups (important without cloud sync)
 Data lives on each phone. Use **Settings → Backup → Download full backup** every week and keep the file safe.
 

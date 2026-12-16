@@ -11,6 +11,7 @@ import { cardTotals, STATUSES, openWhatsApp, openEmail } from "../share.js";
 import { flushQueue, syncStatus } from "../sync.js";
 import { CATEGORY_ICONS } from "../seed.js";
 import { go } from "../main.js";
+import { publishCatalog, checkForCatalogUpdate, unpublishedCount } from "../catalogSync.js";
 
 let root;
 const SUBS = { invoice: "🧾 Invoice", invoices: "📁 History", settings: "⚙️ Settings" };
@@ -147,6 +148,7 @@ function renderBuilder(el) {
   const lines = buildLines(chosen, { combine: b.combine, rateOverrides: b.rates, vatRate });
   const t = totals(lines, b.extras, vatRate);
   const noPrice = lines.filter((l) => l.type === "item" && !l.unitExcl);
+  const hours = round2(chosen.reduce((sum, c) => sum + (Number(c.labourHours) || 0) * Math.max(1, Number(c.crewCount) || 1), 0));
   const weekBtn = (off, label) => {
     const r = weekRange(new Date(), off);
     const on = b.from === toDateInput(r.start) && b.to === toDateInput(r.end);
@@ -184,7 +186,7 @@ function renderBuilder(el) {
             return `<label class="pick">
               <input type="checkbox" data-card="${esc(c.id)}" ${b.excluded.has(c.id) ? "" : "checked"} />
               <span class="pick-main"><strong>${esc(c.number)}</strong> · ${esc(fmtDay(c.jobDate))}<br/>
-              <small>${esc(c.siteName || "-")} · ${esc(c.department)} · ${ct.used} pcs used · ${esc(c.foremanName)}</small></span>
+              <small>${esc(c.siteName || "-")} · ${esc(c.department)} · ${ct.used} pcs used · ${esc(c.foremanName)}${c.workOrder ? ` · WO ${esc(c.workOrder)}` : ""}${c.labourHours ? ` · ${c.labourHours} h` : ""}</small></span>
               <span class="pill st-${c.status}">${esc(STATUSES[c.status].short)}</span>
             </label>`;
           }).join("")}</div>` : `<div class="empty">No job cards for ${esc(b.client)} in this date range.</div>`}
@@ -221,6 +223,7 @@ function renderBuilder(el) {
               <button type="button" class="icon-btn" data-xdel="${i}" aria-label="Remove">🗑</button>
             </div>`).join("")}
           <div class="chip-row wrap">
+            ${hours ? `<button type="button" class="chip chip-add" data-act="labour-cards">＋ Labour from job cards (${hours} h)</button>` : ""}
             <button type="button" class="chip chip-add" data-xadd="Call-out fee">＋ Call-out fee</button>
             <button type="button" class="chip chip-add" data-xadd="Labour (hours)">＋ Labour hours</button>
             <button type="button" class="chip chip-add" data-xadd="Travel (km)">＋ Travel km</button>
@@ -285,6 +288,13 @@ function renderBuilder(el) {
       const v = await promptBox("Unit price (excl. VAT)", `Price for ${t.dataset.rate} on this invoice`, t.dataset.cur, { type: "number", inputmode: "decimal" });
       if (v !== null && v !== undefined && v !== "") {
         b.rates[t.dataset.rate] = round2(Number(v) || 0);
+        const prod = state.catalog.find((p) => p.code === t.dataset.rate);
+        if (prod && !prod.priceIncl && b.rates[t.dataset.rate] > 0) {
+          prod.priceIncl = round2(b.rates[t.dataset.rate] * (1 + (Number(state.settings.vatRate) || 0) / 100));
+          if (!prod.localOnly) prod.dirty = true;
+          await save("catalog");
+          toast("Price also saved to the parts list – publish it in Settings", "info", 4000);
+        }
         rerender();
       }
       return;
@@ -299,6 +309,11 @@ function renderBuilder(el) {
       return rerender();
     }
     switch (t.dataset.act) {
+      case "labour-cards": {
+        const refs = chosen.filter((c) => c.labourHours).map((c) => c.number).join(", ");
+        b.extras.push({ desc: `Labour – man-hours on site (${refs})`, qty: hours, unitExcl: Number(state.settings.labourRate) || 0 });
+        return rerender();
+      }
       case "all": b.excluded.clear(); return rerender();
       case "none": cards.forEach((c) => b.excluded.add(c.id)); return rerender();
       case "preview": {
@@ -326,6 +341,7 @@ function draftInvoice(chosen, lines, _t, number) {
     to: parseDateInput(b.to, true).toISOString(),
     cardIds: chosen.map((x) => x.id),
     cardNumbers: chosen.map((x) => x.number),
+    workOrders: [...new Set(chosen.map((x) => x.workOrder).filter(Boolean))],
     combine: b.combine,
     lines,
     extras: b.extras.filter((x) => x.desc && x.qty).map((x) => ({ ...x, totalExcl: round2(x.qty * x.unitExcl) })),
@@ -477,6 +493,7 @@ function renderSettings(el) {
       ${f("bankDetails", "Banking details (printed on invoice)", { area: true, rows: 4, ph: "Bank: …\nAccount name: …\nAccount no: …\nBranch code: …" })}
       ${f("invoiceTerms", "Payment terms", { area: true, rows: 2 })}
       <div class="row">${f("invoicePrefix", "Invoice prefix", { max: 8 })}${f("callOutFee", "Default call-out fee (excl. VAT)", { type: "number", im: "decimal" })}</div>
+      ${f("labourRate", "Labour rate per man-hour (excl. VAT)", { type: "number", im: "decimal" })}
       ${tog("combineInvoiceLines", "Combine same items into one invoice line (default)")}
     </details>
 
@@ -512,7 +529,17 @@ function renderSettings(el) {
 
     <details class="panel" id="catalog-panel">
       <summary>🔧 Spares & prices (${state.catalog.length})</summary>
-      <p class="muted small">Prices are the selling price <strong>incl. VAT</strong> (as in Odyssey). Invoices show them excl. VAT. ⭐ = on the crew's Quick Spares strip.</p>
+      <div class="publish-bar ${unpublishedCount() ? "pending" : ""}">
+        <div>
+          <strong>${unpublishedCount() ? `${unpublishedCount()} change(s) only on this phone` : "Parts list is up to date ✓"}</strong>
+          <small>Shared list: ${state.meta.catalogVersion ? esc(fmtDate(state.meta.catalogVersion)) + " " + esc(new Date(state.meta.catalogVersion).toTimeString().slice(0, 5)) : "not loaded yet"}${state.meta.lastPublished ? ` · last published from this phone ${esc(fmtDate(state.meta.lastPublished))}` : ""}</small>
+        </div>
+        <div class="row wrap">
+          <button type="button" class="btn btn-save" data-act="publish" ${unpublishedCount() ? "" : "disabled"}>📤 Publish to all phones</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="check-catalog">🔄 Check for updates</button>
+        </div>
+      </div>
+      <p class="muted small">Prices are the selling price <strong>incl. VAT</strong> (as in Odyssey). Invoices show them excl. VAT. ⭐ = on the crew's Quick Spares strip. <span class="tag">new</span> / <span class="tag">changed</span> = not yet shared with other phones.</p>
       <input class="input search" type="search" id="cat-search" value="${esc(catSearch)}" placeholder="🔍 Find a product" />
       <div class="cat-ed" id="cat-ed">${catalogRows()}</div>
       <div class="row wrap">
@@ -533,7 +560,11 @@ function renderSettings(el) {
     </details>
 
     <details class="panel">
-      <summary>☁️ Cloud sync (optional)</summary>
+      <summary>☁️ Cloud & sharing (optional)</summary>
+      <h3 class="sub">Share the parts list with all phones</h3>
+      <p class="muted small">Needs GITHUB_TOKEN, GITHUB_REPO and CATALOG_PUBLISH_KEY on Netlify (see README). Type the same publish key here on the office phone only.</p>
+      ${f("publishKey", "Publish key (same as CATALOG_PUBLISH_KEY)", { type: "password" })}
+      <h3 class="sub">Send job cards to a database</h3>
       <p class="muted small">Off = everything stays on this phone (back it up below). On = job cards are also sent to your Supabase database through Netlify when there is signal. See README for setup.</p>
       ${tog("syncEnabled", "Switch on cloud sync")}
       ${f("syncKey", "Sync key (same as SYNC_SHARED_KEY on Netlify)", { type: "password" })}
@@ -581,6 +612,10 @@ function renderSettings(el) {
     catSearch = e.target.value;
     catEd.innerHTML = catalogRows();
   });
+  catEd.addEventListener("click", (e) => {
+    const b2 = e.target.closest("[data-add-in]");
+    if (b2) addProduct(el, b2.dataset.addIn);
+  });
   catEd.addEventListener("change", async (e) => {
     const row = e.target.closest("[data-pcode]");
     if (!row) return;
@@ -590,8 +625,10 @@ function renderSettings(el) {
       row.querySelector(".excl").textContent = `excl. ${money(exclFromIncl(p.priceIncl, s.vatRate))}`;
     } else if (e.target.dataset.pf === "quick") p.quick = e.target.checked;
     else if (e.target.dataset.pf === "active") p.active = e.target.checked;
+    if (!p.localOnly) p.dirty = true;
     await save("catalog");
-    toast("Saved ✓");
+    toast("Saved ✓ – tap Publish to share it");
+    refreshPublishBar(el);
   });
 
   el.querySelector("#import-csv").addEventListener("change", (e) => importCatalogCSV(e.target.files[0], el));
@@ -651,10 +688,10 @@ function renderSettings(el) {
         return toast("Backup downloaded ✓");
       }
       case "export-cards": {
-        const rows = [["Job card", "Job date", "Status", "Job type", "Department", "Client", "Site", "Location", "Foreman", "Code", "Item", "Qty taken", "Qty used", "Unit price incl", "Invoice", "Notes"]];
+        const rows = [["Job card", "Job date", "Status", "Job type", "Department", "Client", "Site", "Location", "Foreman", "Code", "Item", "Qty taken", "Qty used", "Unit price incl", "Invoice", "Notes", "Work order", "Hours on site", "Crew", "Vehicle", "Number typed by hand"]];
         for (const c of state.jobCards)
           for (const it of c.items)
-            rows.push([c.number, new Date(c.jobDate).toLocaleString("en-ZA"), c.status, c.jobType, c.department, c.clientName, c.siteName, c.locationNote, c.foremanName, it.code, it.name, it.qtyTaken, it.qtyUsed ?? it.qtyTaken, it.unitPriceIncl, c.invoiceNumber || "", c.notes]);
+            rows.push([c.number, new Date(c.jobDate).toLocaleString("en-ZA"), c.status, c.jobType, c.department, c.clientName, c.siteName, c.locationNote, c.foremanName, it.code, it.name, it.qtyTaken, it.qtyUsed ?? it.qtyTaken, it.unitPriceIncl, c.invoiceNumber || "", c.notes, c.workOrder || "", c.labourHours || "", c.crewCount || "", c.vehicleReg || "", c.numberTyped ? "Y" : ""]);
         return downloadFile(`midnight-spares-job-cards-${toDateInput()}.csv`, toCSV(rows), "text/csv");
       }
       case "export-catalog": {
@@ -667,6 +704,8 @@ function renderSettings(el) {
         if (name && !state.categories.includes(name)) {
           state.categories.push(name);
           await save("categories");
+          state.meta.categoriesDirty = true;
+          await save("meta");
           toast("Category added ✓");
           renderSettings(el);
         }
@@ -674,6 +713,23 @@ function renderSettings(el) {
       }
       case "add-product":
         return addProduct(el);
+      case "publish": {
+        if (!state.settings.publishKey) return toast("Type the publish key first (Settings → Cloud & sharing)", "err", 5000);
+        t.disabled = true;
+        t.textContent = "Publishing…";
+        try {
+          const r = await publishCatalog();
+          toast(`Published ✓ ${r.products} parts – other phones get it within a minute`, "ok", 5000);
+        } catch (err) {
+          toast(err.message, "err", 6000);
+        }
+        return renderSettings(el);
+      }
+      case "check-catalog": {
+        const r = await checkForCatalogUpdate();
+        toast(!r.ok ? (r.reason === "offline" ? "No signal" : "Could not reach the shared parts list") : r.updated ? "Parts list updated ✓" : "Already up to date ✓", r.ok ? "ok" : "err");
+        return renderSettings(el);
+      }
     }
   };
 }
@@ -682,16 +738,17 @@ function catalogRows() {
   const q = catSearch.trim().toLowerCase();
   const vat = state.settings.vatRate;
   const list = state.catalog.filter((p) => !q || `${p.name} ${p.code} ${p.category}`.toLowerCase().includes(q));
-  if (!list.length) return `<div class="empty">No products found.</div>`;
+  if (!list.length && q) return `<div class="empty">No products found.</div>`;
   const byCat = {};
+  if (!q) for (const c of state.categories) byCat[c] = [];
   for (const p of list) (byCat[p.category] ||= []).push(p);
   return Object.keys(byCat)
     .sort()
     .map((cat) => `
-      <div class="ce-cat">${CATEGORY_ICONS[cat] || "▫️"} ${esc(cat)}</div>
+      <div class="ce-cat"><span>${CATEGORY_ICONS[cat] || "▫️"} ${esc(cat)} <small>(${byCat[cat].length})</small></span><button type="button" class="ce-add" data-add-in="${esc(cat)}">＋ Add part here</button></div>
       ${byCat[cat].map((p) => `
         <div class="ce-row ${p.active === false ? "off" : ""}" data-pcode="${esc(p.code)}">
-          <div class="ce-name">${esc(p.name)}<small>${esc(p.code)} · stock ${p.stock ?? "-"}</small></div>
+          <div class="ce-name">${p.localOnly ? '<span class="tag">new</span> ' : p.dirty ? '<span class="tag">changed</span> ' : ""}${esc(p.name)}<small>${esc(p.code)} · stock ${p.stock ?? "-"}${p.addedBy ? ` · added by ${esc(p.addedBy)}` : ""}</small></div>
           <label class="ce-price"><span class="sr">Price incl. VAT</span>R <input class="input num" type="number" inputmode="decimal" step="0.01" min="0" data-pf="priceIncl" value="${p.priceIncl}" /><small class="excl">excl. ${money(exclFromIncl(p.priceIncl, vat))}</small></label>
           <label class="ce-tog" title="Quick Spares"><input type="checkbox" data-pf="quick" ${p.quick ? "checked" : ""}/> ⭐</label>
           <label class="ce-tog" title="Show to crew"><input type="checkbox" data-pf="active" ${p.active === false ? "" : "checked"}/> On</label>
@@ -802,13 +859,13 @@ async function editClient(id, el) {
   renderSettings(el);
 }
 
-async function addProduct(el) {
+async function addProduct(el, presetCat = "") {
   const res = await modal({
     title: "Add product",
     html: `
       <label class="field"><span>Description</span><input class="input" id="p-name" placeholder="e.g. 110mm HDPE Elbow 90°" /></label>
       <label class="field"><span>Code</span><input class="input" id="p-code" placeholder="e.g. HDE110" /></label>
-      <label class="field"><span>Category</span><select class="input" id="p-cat">${state.categories.map((c) => `<option>${esc(c)}</option>`).join("")}</select></label>
+      <label class="field"><span>Category</span><select class="input" id="p-cat">${state.categories.map((c) => `<option ${c === presetCat ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
       <label class="field"><span>Selling price incl. VAT (R)</span><input class="input" id="p-price" type="number" inputmode="decimal" step="0.01" /></label>
       <label class="check"><input type="checkbox" id="p-quick" /> ⭐ Put on Quick Spares</label>`,
     buttons: [
@@ -822,7 +879,7 @@ async function addProduct(el) {
           if (!name) { toast("Description is needed", "err"); return undefined; }
           if (!code) code = "NEW-" + Date.now().toString(36).toUpperCase();
           if (state.catalog.some((p) => p.code === code)) { toast("That code already exists", "err"); return undefined; }
-          return { code, name, category: w.querySelector("#p-cat").value, priceIncl: round2(Number(w.querySelector("#p-price").value) || 0), costExcl: 0, stock: 0, barcode: "", quick: w.querySelector("#p-quick").checked, active: true };
+          return { code, name, category: w.querySelector("#p-cat").value, priceIncl: round2(Number(w.querySelector("#p-price").value) || 0), costExcl: 0, stock: 0, barcode: "", quick: w.querySelector("#p-quick").checked, active: true, localOnly: true, addedBy: "Office", addedAt: new Date().toISOString() };
         },
       },
     ],
@@ -830,7 +887,7 @@ async function addProduct(el) {
   if (!res) return;
   state.catalog.push(res);
   await save("catalog");
-  toast("Product added ✓");
+  toast("Part added ✓ – tap Publish to send it to all phones", "ok", 4000);
   renderSettings(el);
 }
 
@@ -859,9 +916,10 @@ async function importCatalogCSV(file, el) {
       if (price !== undefined) p.priceIncl = price;
       if (iStock >= 0) p.stock = toInt(r[iStock], p.stock);
       if (cat) p.category = cat;
+      if (!p.localOnly) p.dirty = true;
       updated++;
     } else {
-      state.catalog.push({ code, name: (r[iName] || code).trim(), category: cat || "Other", priceIncl: price || 0, costExcl: 0, stock: iStock >= 0 ? toInt(r[iStock], 0) : 0, barcode: "", quick: false, active: true });
+      state.catalog.push({ code, name: (r[iName] || code).trim(), category: cat || "Other", priceIncl: price || 0, costExcl: 0, stock: iStock >= 0 ? toInt(r[iStock], 0) : 0, barcode: "", quick: false, active: true, localOnly: true, addedBy: "CSV import" });
       if (!cat && !state.categories.includes("Other")) state.categories.push("Other");
       added++;
     }
@@ -870,4 +928,13 @@ async function importCatalogCSV(file, el) {
   await save("categories");
   toast(`Import done: ${added} added, ${updated} updated ✓`, "ok", 5000);
   renderSettings(el);
+}
+
+function refreshPublishBar(el) {
+  const bar = el.querySelector(".publish-bar");
+  if (!bar) return;
+  const n = unpublishedCount();
+  bar.classList.toggle("pending", !!n);
+  bar.querySelector("strong").textContent = n ? `${n} change(s) only on this phone` : "Parts list is up to date ✓";
+  bar.querySelector('[data-act="publish"]').disabled = !n;
 }

@@ -7,6 +7,7 @@ import { JOB_TYPES } from "../share.js";
 import { shareButtonsHTML, wireShareButtons } from "../cardShare.js";
 import { flushQueue } from "../sync.js";
 import { go } from "../main.js";
+import { isOfficeUnlocked } from "../pin.js";
 
 const STEPS = ["Who & When", "Department", "Client & Site", "Spares", "Check & Save"];
 const MAX_QTY = 999;
@@ -30,6 +31,11 @@ function newDraft() {
     items: {}, // code → qty
     tab: "Couplings",
     search: "",
+    manualNumber: "", // typed from a paper job card book – blank = automatic
+    workOrder: "",
+    labourHours: "",
+    vehicleReg: "",
+    crewCount: "",
   };
 }
 
@@ -87,6 +93,20 @@ function nextLabel(step) {
   return "Next";
 }
 
+/** The number this card will get: the typed one, or the next automatic one. */
+function cardNo(d) {
+  return d.manualNumber || peekJobNumber(d.jobDate);
+}
+
+/** Clean + check a hand-typed job card number. Returns an error message or "". */
+export function checkManualNumber(num, ignoreId = "") {
+  if (!num) return "Type a number.";
+  if (num.length > 30) return "That number is too long (max 30).";
+  if (!/^[A-Z0-9][A-Z0-9 \-\/.#]*$/i.test(num)) return "Use letters, numbers and - / . # only.";
+  const clash = state.jobCards.find((c) => c.number.toUpperCase() === num.toUpperCase() && c.id !== ignoreId);
+  return clash ? `${num} is already used (${clash.clientName}, ${fmtDateTime(clash.jobDate)}).` : "";
+}
+
 function maxReachable() {
   for (let s = 1; s <= 4; s++) if (!validStep(s)) return s;
   return 5;
@@ -111,7 +131,14 @@ function step1() {
   const d = draft();
   const workers = [...state.workers].sort((a, b) => (a.name === state.meta.lastForeman ? -1 : b.name === state.meta.lastForeman ? 1 : 0));
   return `
-    <div class="card-number">Job Card No. <strong>${esc(peekJobNumber(d.jobDate))}</strong><small>Number is locked in when you save</small></div>
+    <div class="card-number">Job Card No. <strong>${esc(cardNo(d))}</strong>
+      ${d.manualNumber ? '<span class="tag">typed by hand</span>' : ""}
+      <small>${d.manualNumber ? "Number from your paper job card" : "Automatic number – locked in when you save"}</small>
+      <div class="row wrap">
+        <button type="button" class="btn btn-ghost btn-sm" data-act="type-number">✎ ${d.manualNumber ? "Change number" : "Type number from paper card"}</button>
+        ${d.manualNumber ? `<button type="button" class="btn btn-ghost btn-sm" data-act="auto-number">Use automatic number</button>` : ""}
+      </div>
+    </div>
 
     <h2 class="q">👷 Who is taking the spares?</h2>
     <div class="tile-grid names">
@@ -216,7 +243,7 @@ function itemRow(p) {
     <div class="item ${qty ? "has" : ""}" data-code="${esc(p.code)}">
       <div class="item-info">
         <div class="item-name">${esc(p.name)}</div>
-        <div class="item-meta">${esc(p.category)} · ${esc(p.code)}${showPrice ? ` · ${p.priceIncl ? money(p.priceIncl) : "price on request"}` : ""}</div>
+        <div class="item-meta">${p.localOnly ? '<span class="tag">new</span> ' : ""}${esc(p.category)} · ${esc(p.code)}${showPrice ? ` · ${p.priceIncl ? money(p.priceIncl) : "price on request"}` : ""}</div>
       </div>
       <div class="stepper">
         <button type="button" class="step-btn" data-dec aria-label="One less ${esc(p.name)}" ${qty ? "" : "disabled"}>−</button>
@@ -252,14 +279,15 @@ function step4() {
     <div class="cat-tabs ${d.search ? "dim" : ""}" role="tablist">
       ${tabs.map((t) => `<button type="button" role="tab" class="cat-tab ${!d.search && d.tab === t.id ? "sel" : ""}" data-tab="${esc(t.id)}">${esc(t.label)}</button>`).join("")}
     </div>
-    <div class="items" id="items">${renderItems()}</div>`;
+    <div class="items" id="items">${renderItems()}</div>
+    <button type="button" class="btn btn-ghost btn-lg add-part" data-act="add-part">＋ Part not on the list? Add it</button>`;
 }
 
 function renderItems() {
   const list = productList();
   if (!list.length) {
     return `<div class="empty">Nothing found.${draft().search ? ` <button type="button" class="btn btn-ghost" data-act="clear-search">Clear search</button>` : ""}
-      <br/><small>Can't find it? Write it in the Notes on the last step and the office will add it.</small></div>`;
+      <br/><button type="button" class="btn btn-primary" data-act="add-part">＋ Add “${esc(draft().search || "new part")}” as a new part</button></div>`;
   }
   return list.map(itemRow).join("");
 }
@@ -337,6 +365,71 @@ async function showSummary() {
   renderStep();
 }
 
+/** Crew or office adds a part that isn't in the catalogue yet. */
+async function addNewPart() {
+  const d = draft();
+  const office = isOfficeUnlocked();
+  const cats = state.categories;
+  const startCat = cats.includes(d.tab) ? d.tab : cats[0];
+  const res = await modal({
+    title: "Add a new part",
+    html: `
+      <p class="muted small">It is added to this job card now. The office checks it and shares it with all phones.</p>
+      <label class="field"><span>What is it? (size + name)</span>
+        <input class="input" id="np-name" value="${esc(d.search || "")}" maxlength="120" placeholder="e.g. 110mm HDPE Elbow 90°" autocomplete="off" /></label>
+      <label class="field"><span>Category / department</span>
+        <select class="input" id="np-cat">${cats.map((c) => `<option ${c === startCat ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
+      <label class="field"><span>How many taken?</span>
+        <input class="input" id="np-qty" type="number" inputmode="numeric" min="1" max="${MAX_QTY}" value="1" /></label>
+      ${office ? `<label class="field"><span>Selling price incl. VAT (R) <small>(office)</small></span>
+        <input class="input" id="np-price" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" /></label>
+      <label class="field"><span>Product code <small>(optional)</small></span><input class="input" id="np-code" maxlength="30" autocomplete="off" /></label>` : ""}`,
+    buttons: [
+      { label: "Cancel", value: null },
+      {
+        label: "Add part",
+        cls: "btn-primary",
+        value: (w) => {
+          const name = w.querySelector("#np-name").value.trim();
+          if (name.length < 3) { toast("Type the part name and size", "err"); return undefined; }
+          const dupe = state.catalog.find((p) => p.name.toLowerCase() === name.toLowerCase());
+          let code = (w.querySelector("#np-code")?.value || "").trim().toUpperCase();
+          if (code && state.catalog.some((p) => p.code === code)) { toast("That code already exists", "err"); return undefined; }
+          return {
+            dupe,
+            name,
+            code,
+            category: w.querySelector("#np-cat").value,
+            qty: Math.max(1, Math.min(MAX_QTY, toInt(w.querySelector("#np-qty").value, 1))),
+            price: Number(w.querySelector("#np-price")?.value) || 0,
+          };
+        },
+      },
+    ],
+  });
+  if (!res) return;
+  let code;
+  if (res.dupe) {
+    code = res.dupe.code; // already exists – just use it
+    toast("That part is already on the list – added it ✓");
+  } else {
+    code = res.code || `NEW-${Date.now().toString(36).toUpperCase()}`;
+    state.catalog.push({
+      code, name: res.name, category: res.category, barcode: "", costExcl: 0,
+      priceIncl: Math.round(res.price * 100) / 100, stock: 0, quick: false, active: true,
+      localOnly: true, // not yet shared with other phones
+      addedBy: d.foremanName || "Office", addedAt: new Date().toISOString(),
+    });
+    await save("catalog");
+    toast("New part added ✓");
+  }
+  d.items[code] = (d.items[code] || 0) + res.qty;
+  d.tab = res.dupe ? res.dupe.category : res.category;
+  d.search = "";
+  persist();
+  renderStep();
+}
+
 // ---------------------------------------------------------------- step 5
 function step5() {
   const d = draft();
@@ -353,7 +446,7 @@ function step5() {
   return `
     ${missing.length ? `<div class="alert">Please finish step ${missing.join(", ")} first.</div>` : ""}
     <div class="review">
-      <div class="rv"><span>Job Card</span><strong>${esc(peekJobNumber(d.jobDate))}</strong></div>
+      <div class="rv"><span>Job Card</span><strong>${esc(cardNo(d))}</strong><button type="button" class="link" data-goto="1">Change</button></div>
       <div class="rv"><span>Foreman</span><strong>${esc(d.foremanName)}</strong><button type="button" class="link" data-goto="1">Change</button></div>
       <div class="rv"><span>When</span><strong>${esc(fmtDateTime(d.jobDate))}</strong><button type="button" class="link" data-goto="1">Change</button></div>
       <div class="rv"><span>Job type</span><strong>${esc(JOB_TYPES[d.jobType]?.icon || "")} ${esc(JOB_TYPES[d.jobType]?.label || "")}</strong><button type="button" class="link" data-goto="1">Change</button></div>
@@ -366,6 +459,19 @@ function step5() {
         <button type="button" class="link" data-goto="4">Change spares</button>
       </div>
     </div>
+    <details class="panel extra-details" ${d.workOrder || d.labourHours || d.vehicleReg || d.crewCount ? "open" : ""}>
+      <summary>➕ Extra details <small>(optional – helps the office invoice)</small></summary>
+      <label class="field"><span>Client work order / reference no.</span>
+        <input class="input" data-extra="workOrder" value="${esc(d.workOrder || "")}" maxlength="40" placeholder="e.g. WO-55123" autocomplete="off" /></label>
+      <div class="row">
+        <label class="field"><span>Hours on site</span>
+          <input class="input" data-extra="labourHours" type="number" inputmode="decimal" step="0.5" min="0" max="48" value="${esc(d.labourHours || "")}" placeholder="e.g. 3.5" /></label>
+        <label class="field"><span>Crew on site</span>
+          <input class="input" data-extra="crewCount" type="number" inputmode="numeric" min="1" max="50" value="${esc(d.crewCount || "")}" placeholder="people" /></label>
+      </div>
+      <label class="field"><span>Vehicle / bakkie reg.</span>
+        <input class="input" data-extra="vehicleReg" value="${esc(d.vehicleReg || "")}" maxlength="20" placeholder="e.g. CA 123-456" autocomplete="off" /></label>
+    </details>
     <label class="field"><span>Notes <small>(optional – anything the office should know)</small></span>
       <textarea class="input" id="notes" rows="3" maxlength="1000" placeholder="e.g. Need 2 more couplings tomorrow. Road closed.">${esc(d.notes)}</textarea>
     </label>`;
@@ -382,11 +488,22 @@ async function saveCard() {
     .filter(([, q]) => q > 0)
     .map(([code, q]) => {
       const p = state.catalog.find((x) => x.code === code) || { code, name: code, category: "", priceIncl: 0 };
-      return { code, name: p.name, category: p.category, qtyTaken: q, qtyUsed: q, unitPriceIncl: p.priceIncl || 0 };
+      return { code, name: p.name, category: p.category, qtyTaken: q, qtyUsed: q, unitPriceIncl: p.priceIncl || 0, ...(p.localOnly ? { newPart: true } : {}) };
     });
+  let number;
+  if (d.manualNumber) {
+    const err = checkManualNumber(d.manualNumber);
+    if (err) {
+      if (btn) btn.disabled = false;
+      toast(err, "err", 5000);
+      return goStep(1);
+    }
+    number = d.manualNumber;
+  } else number = await nextJobNumber(jobDate);
   const card = {
     id: d.id,
-    number: await nextJobNumber(jobDate),
+    number,
+    numberTyped: !!d.manualNumber,
     createdAt: new Date().toISOString(),
     jobDate: jobDate.toISOString(),
     jobType: d.jobType,
@@ -397,6 +514,10 @@ async function saveCard() {
     siteName: d.siteName,
     locationNote: d.locationNote.trim(),
     notes: d.notes.trim(),
+    workOrder: (d.workOrder || "").trim(),
+    labourHours: Number(d.labourHours) || 0,
+    crewCount: Number(d.crewCount) || 0,
+    vehicleReg: (d.vehicleReg || "").trim().toUpperCase(),
     items,
     invoiceId: null,
     history: [{ at: new Date().toISOString(), what: "Created" }],
@@ -565,6 +686,22 @@ function wire() {
         }
         return;
       }
+      case "type-number": {
+        const v = await promptBox("Job card number", "Type the number from the paper job card", d.manualNumber || "", { placeholder: "e.g. 004512 or MS-2026-150" });
+        if (!v) return;
+        const num = v.trim().toUpperCase();
+        const err = checkManualNumber(num);
+        if (err) return toast(err, "err", 5000);
+        d.manualNumber = num;
+        persist();
+        return renderStep();
+      }
+      case "auto-number":
+        d.manualNumber = "";
+        persist();
+        return renderStep();
+      case "add-part":
+        return addNewPart();
       case "date-now":
         d.jobDate = toLocalInput(new Date());
         d.dateEdited = false;
@@ -591,6 +728,12 @@ function wire() {
     d.locationNote = e.target.value;
     persist();
   });
+  root.querySelectorAll("[data-extra]").forEach((inp) =>
+    inp.addEventListener("input", () => {
+      d[inp.dataset.extra] = inp.value;
+      persist();
+    })
+  );
   root.querySelector("#notes")?.addEventListener("input", (e) => {
     d.notes = e.target.value;
     persist();

@@ -3,6 +3,7 @@ import { initStore, state, subscribe } from "./store.js";
 import { $, $$ } from "./util.js";
 import { startSyncLoop, onSyncChange, syncStatus, flushQueue } from "./sync.js";
 import { toast } from "./ui.js";
+import { startCatalogLoop, onCatalogChange } from "./catalogSync.js";
 import { renderNewCard } from "./views/newCard.js";
 import { renderCards } from "./views/cards.js";
 import { renderOffice } from "./views/office.js";
@@ -99,6 +100,11 @@ async function boot() {
   updateNetChip();
   render();
   startSyncLoop();
+  startCatalogLoop();
+  onCatalogChange((info) => {
+    if (info.updated && !info.firstLoad) toast("Parts list updated from the office ✓", "info");
+    if (current === "office") render();
+  });
   registerSW();
 }
 

@@ -423,6 +423,16 @@ label.btn input[type="file"] { display: none; }
 .seg-btn { font-size: 0.9rem; padding: 0 6px; }
 .extra .input { min-width: 0; }
 
+.add-part { width: 100%; margin-top: 12px; border-style: dashed; color: var(--tan-2); }
+.card-number .row { flex-basis: 100%; margin-top: 4px; }
+.extra-details summary, .extras-edit summary { font: 600 1.05rem var(--head); text-transform: uppercase; min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.extras-edit .q { margin-top: 0; }
+.publish-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 12px; border-radius: 12px; background: var(--surface-2); border: 2px solid var(--olive-2); margin: 8px 0 12px; }
+.publish-bar.pending { border-color: var(--warn); }
+.publish-bar small { display: block; }
+.ce-cat { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ce-add { background: rgba(0,0,0,0.25); border: 1px dashed #fff8; color: #fff; border-radius: 8px; padding: 4px 10px; min-height: 36px; font: 600 0.85rem var(--body); text-transform: none; }
+
 /* ---------- small phones ---------- */
 @media (max-width: 640px) {
   .inv-check thead { display: none; }

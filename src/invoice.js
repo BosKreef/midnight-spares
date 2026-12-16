@@ -4,6 +4,12 @@ import { esc, money, round2, fmtDate } from "./util.js";
 
 export const exclFromIncl = (incl, vatRate) => round2((incl || 0) / (1 + (vatRate ?? 15) / 100));
 
+/** Price on the job card, or – for a new part priced later by the office – today's list price. */
+function itemIncl(it) {
+  if (it.unitPriceIncl) return it.unitPriceIncl;
+  return state.catalog.find((p) => p.code === it.code)?.priceIncl || 0;
+}
+
 /**
  * Build invoice lines from job cards.
  *  combine = true  → one line per product (qty summed), with the job card numbers it came from
@@ -20,7 +26,7 @@ export function buildLines(cards, { combine = true, rateOverrides = {}, vatRate 
       for (const it of c.items) {
         const qty = it.qtyUsed ?? it.qtyTaken;
         if (!qty) continue;
-        const unit = rateOverrides[it.code] ?? exclFromIncl(it.unitPriceIncl, vatRate);
+        const unit = rateOverrides[it.code] ?? exclFromIncl(itemIncl(it), vatRate);
         const key = `${it.code}|${unit}`;
         if (!map.has(key)) map.set(key, { type: "item", code: it.code, desc: it.name, qty: 0, unitExcl: unit, refs: [] });
         const l = map.get(key);
@@ -34,10 +40,10 @@ export function buildLines(cards, { combine = true, rateOverrides = {}, vatRate 
       if (!items.length) continue;
       lines.push({
         type: "head",
-        desc: `${c.number} · ${fmtDate(c.jobDate)} · ${c.siteName || c.clientName}${c.locationNote ? " – " + c.locationNote : ""}`,
+        desc: `${c.number}${c.workOrder ? ` (WO ${c.workOrder})` : ""} · ${fmtDate(c.jobDate)} · ${c.siteName || c.clientName}${c.locationNote ? " – " + c.locationNote : ""}`,
       });
       for (const it of items) {
-        const unit = rateOverrides[it.code] ?? exclFromIncl(it.unitPriceIncl, vatRate);
+        const unit = rateOverrides[it.code] ?? exclFromIncl(itemIncl(it), vatRate);
         lines.push({ type: "item", code: it.code, desc: it.name, qty: it.qtyUsed ?? it.qtyTaken, unitExcl: unit, refs: [c.number] });
       }
     }
@@ -116,6 +122,7 @@ export function invoiceDocHTML(inv) {
 
     <section class="inv-foot">
       <div><strong>Job cards included (${inv.cardNumbers.length}):</strong> ${esc(inv.cardNumbers.join(", "))}</div>
+      ${inv.workOrders?.length ? `<div><strong>Your work orders:</strong> ${esc(inv.workOrders.join(", "))}</div>` : ""}
       ${inv.notes ? `<div class="pre">${esc(inv.notes)}</div>` : ""}
       ${s.bankDetails ? `<div class="inv-bank"><strong>Banking details</strong><div class="pre">${esc(s.bankDetails)}</div></div>` : ""}
       ${s.invoiceTerms ? `<div class="muted">${esc(s.invoiceTerms)}</div>` : ""}
@@ -131,6 +138,7 @@ export function invoiceText(inv) {
     `Client: ${inv.clientName}`,
     `Period: ${fmtDate(inv.from)} – ${fmtDate(inv.to)}`,
     `Job cards: ${inv.cardNumbers.join(", ")}`,
+    ...(inv.workOrders?.length ? [`Work orders: ${inv.workOrders.join(", ")}`] : []),
     ``,
     ...lines.map((l) => `${l.qty} x ${l.desc} = ${money(l.totalExcl)}`),
     ...(inv.extras || []).filter((x) => x.desc && x.qty).map((x) => `${x.qty} x ${x.desc} = ${money(x.qty * x.unitExcl)}`),

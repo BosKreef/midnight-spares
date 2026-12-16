@@ -7,6 +7,8 @@ import { shareButtonsHTML, wireShareButtons } from "../cardShare.js";
 import { isOfficeUnlocked } from "../pin.js";
 import { flushQueue } from "../sync.js";
 import { go } from "../main.js";
+import { checkManualNumber } from "./newCard.js";
+import { promptBox } from "../ui.js";
 
 const filters = { q: "", status: "active", when: "all", client: "" };
 let root;
@@ -37,7 +39,7 @@ function filtered() {
   }
   if (q) {
     list = list.filter((c) =>
-      [c.number, c.clientName, c.siteName, c.foremanName, c.department, c.locationNote, c.notes, ...c.items.map((i) => i.name)]
+      [c.number, c.clientName, c.siteName, c.foremanName, c.department, c.locationNote, c.notes, c.workOrder, c.vehicleReg, ...c.items.map((i) => i.name)]
         .join(" ")
         .toLowerCase()
         .includes(q)
@@ -130,7 +132,7 @@ function renderDetail(card) {
     <section class="page detail">
       <button type="button" class="btn btn-ghost back" data-act="back">← All job cards</button>
       <div class="detail-head">
-        <h1>${esc(card.number)}</h1>
+        <h1>${esc(card.number)}${card.numberTyped ? ' <span class="tag">typed</span>' : ""}</h1>
         <span class="pill big st-${card.status}">${esc(STATUSES[card.status]?.label || card.status)}</span>
       </div>
 
@@ -167,6 +169,15 @@ function renderDetail(card) {
         </div>
       </div>
 
+      <div class="panel extras-edit">
+        <h2 class="q">➕ Extra details</h2>
+        <div class="row wrap">
+          <label class="field"><span>Client work order / ref.</span><input class="input" data-cx="workOrder" maxlength="40" value="${esc(card.workOrder || "")}" ${locked ? "disabled" : ""} /></label>
+          <label class="field"><span>Hours on site</span><input class="input" data-cx="labourHours" type="number" inputmode="decimal" step="0.5" min="0" max="48" value="${esc(card.labourHours || "")}" ${locked ? "disabled" : ""} /></label>
+          <label class="field"><span>Crew on site</span><input class="input" data-cx="crewCount" type="number" inputmode="numeric" min="0" max="50" value="${esc(card.crewCount || "")}" ${locked ? "disabled" : ""} /></label>
+          <label class="field"><span>Vehicle reg.</span><input class="input" data-cx="vehicleReg" maxlength="20" value="${esc(card.vehicleReg || "")}" ${locked ? "disabled" : ""} /></label>
+        </div>
+      </div>
       <label class="field"><span>Notes</span>
         <textarea class="input" id="card-notes" rows="3" ${locked ? "disabled" : ""}>${esc(card.notes || "")}</textarea>
       </label>
@@ -183,6 +194,7 @@ function renderDetail(card) {
 
       <div class="detail-more">
         <button type="button" class="btn btn-ghost" data-act="copy-new">⧉ Use same spares for a new card</button>
+        ${isOfficeUnlocked() && !locked ? `<button type="button" class="btn btn-ghost" data-act="renumber">✎ Change number</button>` : ""}
         ${isOfficeUnlocked() && !locked ? `<button type="button" class="btn btn-danger" data-act="delete">🗑 Delete card</button>` : ""}
       </div>
       ${card.history?.length ? `<details class="history"><summary>History</summary><ul>${card.history.map((h) => `<li>${esc(fmtDateTime(h.at))} – ${esc(h.what)}</li>`).join("")}</ul></details>` : ""}
@@ -223,10 +235,26 @@ function renderDetail(card) {
         jobType: card.jobType, foremanName: state.meta.lastForeman || card.foremanName, department: card.department,
         clientName: card.clientName, siteName: card.siteName, locationNote: "", notes: "",
         items: Object.fromEntries(card.items.map((it) => [it.code, it.qtyTaken])), tab: "__selected", search: "",
+        manualNumber: "", workOrder: "", labourHours: "", vehicleReg: card.vehicleReg || "", crewCount: "",
       };
       await save("draft");
       toast("Copied – check the details and save.");
       return go("new");
+    }
+    if (t.dataset.act === "renumber") {
+      const v = await promptBox("Change job card number", "New number", card.number);
+      if (!v) return;
+      const num = v.trim().toUpperCase();
+      if (num === card.number) return;
+      const err = checkManualNumber(num, card.id);
+      if (err) return toast(err, "err", 5000);
+      card.history = [...(card.history || []), { at: new Date().toISOString(), what: `Number changed from ${card.number} to ${num}` }];
+      card.number = num;
+      card.numberTyped = true;
+      await upsertCard(card);
+      flushQueue();
+      toast("Number changed ✓");
+      return renderDetail(card);
     }
     if (t.dataset.act === "delete") {
       if (await confirmBox("Delete job card?", `${card.number} will be removed from this phone for good.`, "Delete", "Keep", true)) {
@@ -243,6 +271,14 @@ function renderDetail(card) {
       it.qtyUsed = Math.max(0, Math.min(it.qtyTaken, toInt(inp.value, it.qtyTaken)));
       commit("Used quantities updated");
       renderDetail(card);
+    })
+  );
+  root.querySelectorAll("[data-cx]").forEach((inp) =>
+    inp.addEventListener("change", () => {
+      const k = inp.dataset.cx;
+      card[k] = k === "labourHours" || k === "crewCount" ? Math.max(0, Number(inp.value) || 0) : inp.value.trim().slice(0, 40);
+      if (k === "vehicleReg") card[k] = card[k].toUpperCase();
+      commit("Extra details updated");
     })
   );
   root.querySelector("#card-notes")?.addEventListener("input", (e) => {

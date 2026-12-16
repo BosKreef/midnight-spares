@@ -104,6 +104,8 @@ export function seedSettings() {
     combineInvoiceLines: true,
     callOutFee: 0,
     pinHash: "", // empty = default PIN 2580
+    labourRate: 0, // per hour, excl. VAT – used by "Labour from job cards" on invoices
+    publishKey: "", // same as CATALOG_PUBLISH_KEY on Netlify – lets this phone publish the parts list
     syncEnabled: false,
     syncKey: "",
     autoLockMinutes: 30,
