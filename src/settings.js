@@ -28,6 +28,7 @@ export function renderSettings(root) {
       ${f("companyName", "Company name")}
       ${f("companyPhone", "Phone number", { type: "tel" })}
       ${tog("showPrices", "Show prices on the PDF")}
+      ${f("vatRate", "VAT %", { type: "number", im: "decimal" })}
       ${f("officeWhatsApp", "Office WhatsApp number (for computers without sharing)", { type: "tel", ph: "082 123 4567" })}
       <div class="row">${f("slipPrefix", "Slip number start", { max: 6 })}${f("deviceCode", "This phone's letter (optional)", { max: 2, ph: "e.g. B" })}</div>
       <p class="muted small">More than one phone? Give each its own letter so numbers never clash: MS-2026-B001.</p>
@@ -89,6 +90,10 @@ export function renderSettings(root) {
       let v = inp.type === "checkbox" ? inp.checked : inp.value.trim();
       if (k === "deviceCode" || k === "slipPrefix") v = String(v).toUpperCase().replace(/[^A-Z0-9]/g, "");
       if (k === "slipPrefix" && !v) v = "MS";
+      if (k === "vatRate") {
+        v = Number(v);
+        if (!(v >= 0 && v <= 50)) return toast("VAT % looks wrong", "err");
+      }
       s[k] = v;
       await save("settings");
       toast("Saved ✓");

@@ -274,6 +274,7 @@ async function makePDF() {
     jobRef: dr.jobRef.trim(),
     note: dr.note.trim(),
     showPrices: !!state.settings.showPrices,
+    vatRate: Number(state.settings.vatRate) || 15,
     items: picked().map(([code, qty]) => {
       const p = state.catalog.find((x) => x.code === code) || { name: code, category: "", priceIncl: 0 };
       return { code, name: p.name, category: p.category, qty, priceIncl: p.priceIncl || 0 };

@@ -2,7 +2,7 @@
 import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
 import { state } from "./store.js";
-import { fmtDay, fmtTime, money } from "./util.js";
+import { fmtDay, fmtTime, money, round2 } from "./util.js";
 
 const OLIVE = [85, 94, 68];
 const TAN = [182, 122, 75];
@@ -35,6 +35,8 @@ export function slipFileName(slip) {
 export async function buildSlipPDF(slip) {
   const s = state.settings;
   const prices = !!slip.showPrices;
+  const vatRate = Number(slip.vatRate ?? s.vatRate ?? 15) || 0;
+  const excl = (incl) => round2(incl / (1 + vatRate / 100));
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const W = doc.internal.pageSize.getWidth();
   const M = 14;
@@ -73,13 +75,13 @@ export async function buildSlipPDF(slip) {
   if (slip.note) field("Note:", slip.note);
 
   // ---- table
-  const head = [["#", "Code", "Description", "Qty", ...(prices ? ["Unit (incl.)", "Total (incl.)"] : [])]];
+  const head = [["#", "Code", "Description", "Qty", ...(prices ? ["Unit excl. VAT", "Unit incl. VAT", "Total incl. VAT"] : [])]];
   const body = slip.items.map((it, i) => [
     i + 1,
     safe(it.code.startsWith("NEW-") ? "new" : it.code),
     safe(it.name),
     it.qty,
-    ...(prices ? (it.priceIncl ? [money(it.priceIncl), money(it.qty * it.priceIncl)] : ["-", "-"]) : []),
+    ...(prices ? (it.priceIncl ? [money(excl(it.priceIncl)), money(it.priceIncl), money(it.qty * it.priceIncl)] : ["-", "-", "-"]) : []),
   ]);
   autoTable(doc, {
     startY: y + 2,
@@ -87,14 +89,14 @@ export async function buildSlipPDF(slip) {
     body,
     theme: "grid",
     margin: { left: M, right: M },
-    styles: { font: "helvetica", fontSize: 10, cellPadding: 2.2, textColor: DARK, lineColor: [210, 205, 196], lineWidth: 0.2 },
+    styles: { font: "helvetica", fontSize: prices ? 9 : 10, cellPadding: 2.2, textColor: DARK, lineColor: [210, 205, 196], lineWidth: 0.2 },
     headStyles: { fillColor: OLIVE, textColor: 255, fontStyle: "bold" },
     alternateRowStyles: { fillColor: [247, 244, 238] },
     columnStyles: {
       0: { cellWidth: 9, halign: "center" },
-      1: { cellWidth: 30, fontSize: 8.5 },
-      3: { cellWidth: 14, halign: "center", fontStyle: "bold", fontSize: 12 },
-      ...(prices ? { 4: { cellWidth: 26, halign: "right" }, 5: { cellWidth: 28, halign: "right" } } : {}),
+      1: { cellWidth: prices ? 26 : 30, fontSize: prices ? 7.5 : 8.5 },
+      3: { cellWidth: prices ? 11 : 14, halign: "center", fontStyle: "bold", fontSize: 12 },
+      ...(prices ? { 4: { cellWidth: 23, halign: "right" }, 5: { cellWidth: 23, halign: "right" }, 6: { cellWidth: 25, halign: "right", fontStyle: "bold" } } : {}),
     },
   });
 
@@ -104,11 +106,25 @@ export async function buildSlipPDF(slip) {
   doc.setFont("helvetica", "bold").setFontSize(11).setTextColor(...DARK);
   doc.text(`Total: ${slip.items.length} item${slip.items.length === 1 ? "" : "s"}, ${pcs} piece${pcs === 1 ? "" : "s"}`, M, y);
   if (prices) {
-    const total = slip.items.reduce((a, it) => a + it.qty * it.priceIncl, 0);
-    doc.text(`Total (incl. VAT): ${money(total)}`, W - M, y, { align: "right" });
+    // Work back from the total incl. VAT so the three figures always add up exactly
+    const totalIncl = round2(slip.items.reduce((a, it) => a + it.qty * it.priceIncl, 0));
+    const totalExcl = excl(totalIncl);
+    const vat = round2(totalIncl - totalExcl);
+    const lx = W - M - 78;
+    const row = (label, value, bold = false, yy) => {
+      doc.setFont("helvetica", bold ? "bold" : "normal").setFontSize(bold ? 12 : 10.5).setTextColor(...DARK);
+      doc.text(label, lx, yy);
+      doc.text(value, W - M, yy, { align: "right" });
+    };
+    row("Total excl. VAT", money(totalExcl), false, y);
+    row(`VAT ${vatRate}%`, money(vat), false, y + 6.5);
+    doc.setDrawColor(...DARK).setLineWidth(0.5).line(lx, y + 9.5, W - M, y + 9.5);
+    row("Total incl. VAT", money(totalIncl), true, y + 15.5);
+    y += 15.5;
     if (slip.items.some((it) => !it.priceIncl)) {
       doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(110);
-      doc.text("- = no price on the list yet", W - M, y + 5, { align: "right" });
+      doc.text("- = no price on the list yet", W - M, y + 5.5, { align: "right" });
+      y += 3;
     }
   }
 

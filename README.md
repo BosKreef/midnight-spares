@@ -16,7 +16,7 @@ Other things you can do:
 - **A fitting that isn't on the list:** search for it, then tap **＋ Add**. It goes on the slip straight away.
 
 ## Settings (PIN 2580 – change it!)
-- **Details on the PDF:** company name, phone, and prices on the PDF (on by default; switch off with "Show prices on the PDF").
+- **Details on the PDF:** company name, phone, VAT %, and prices on the PDF (on by default: unit price excl. and incl. VAT, line totals, then total excl. VAT, VAT and total incl. VAT).
 - **Names:** the people who take fittings.
 - **Fittings & prices:** the 106 Odyssey products in 14 types.
   - Each type has **＋ Add here**.
