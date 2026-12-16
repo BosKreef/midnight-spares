@@ -41,27 +41,28 @@ export async function buildSlipPDF(slip) {
   const W = doc.internal.pageSize.getWidth();
   const M = 14;
 
-  // ---- header
+  // ---- header (logo 42 mm square, text centred beside it)
   const img = await logo();
-  if (img) doc.addImage(img, "JPEG", M, 10, 26, 26);
-  const tx = img ? M + 31 : M;
-  doc.setFont("helvetica", "bold").setFontSize(20).setTextColor(...TAN);
-  doc.text("MIDNIGHT SPARES", tx, 19);
-  doc.setFontSize(11).setTextColor(...DARK);
-  doc.text("FITTINGS TAKEN FROM STORE", tx, 26);
-  doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(90);
-  doc.text(safe([s.companyName, s.companyPhone].filter(Boolean).join("  |  ")), tx, 32);
+  const L = 42;
+  if (img) doc.addImage(img, "JPEG", M, 8, L, L);
+  const tx = img ? M + L + 6 : M;
+  doc.setFont("helvetica", "bold").setFontSize(22).setTextColor(...TAN);
+  doc.text("MIDNIGHT SPARES", tx, 24);
+  doc.setFontSize(12).setTextColor(...DARK);
+  doc.text("FITTINGS TAKEN FROM STORE", tx, 32);
+  doc.setFont("helvetica", "normal").setFontSize(9.5).setTextColor(90);
+  doc.text(safe([s.companyName, s.companyPhone].filter(Boolean).join("  |  ")), tx, 39);
 
   doc.setFont("helvetica", "bold").setFontSize(13).setTextColor(...DARK);
-  doc.text(safe(slip.number), W - M, 18, { align: "right" });
+  doc.text(safe(slip.number), W - M, 22, { align: "right" });
   doc.setFont("helvetica", "normal").setFontSize(10).setTextColor(60);
-  doc.text(safe(fmtDay(slip.date)), W - M, 25, { align: "right" });
-  doc.text(`Time: ${fmtTime(slip.date)}`, W - M, 31, { align: "right" });
+  doc.text(safe(fmtDay(slip.date)), W - M, 29, { align: "right" });
+  doc.text(`Time: ${fmtTime(slip.date)}`, W - M, 35, { align: "right" });
 
-  doc.setDrawColor(...TAN).setLineWidth(0.8).line(M, 40, W - M, 40);
+  doc.setDrawColor(...TAN).setLineWidth(0.8).line(M, 55, W - M, 55);
 
   // ---- who / what for
-  let y = 48;
+  let y = 63;
   const field = (label, value) => {
     doc.setFont("helvetica", "bold").setFontSize(10).setTextColor(...DARK);
     doc.text(label, M, y);
