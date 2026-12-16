@@ -44,8 +44,8 @@ You can also edit `public/catalog.json` on github.com. Change `"version"` to a n
 - **Android / iPhone:** the PDF is attached directly through the phone's share screen.
 - **Computers:** the PDF is saved to Downloads and WhatsApp opens. Tap 📎 and choose the file.
 
-## Logo
-Replace `public/logo-mark.png` (in the app) and `public/logo.jpg` (on the PDF).
+## Company logo & details
+The PDF shows `public/company-logo.jpg` top-right. The company name, address, VAT number and phone are edited in **Settings → Details on the PDF**.
 
 ## Develop
 `npm install`, `npm run dev`.

@@ -26,7 +26,8 @@ export function renderSettings(root) {
     <details class="panel" open>
       <summary>🏢 Details on the PDF</summary>
       ${f("companyName", "Company name")}
-      ${f("companyPhone", "Phone number", { type: "tel" })}
+      <label class="field"><span>Address</span><textarea class="input" data-set="companyAddress" rows="2">${esc(s.companyAddress || "")}</textarea></label>
+      <div class="row">${f("companyVatNo", "VAT number")}${f("companyPhone", "Phone number", { type: "tel" })}</div>
       ${tog("showPrices", "Show prices on the PDF")}
       ${f("vatRate", "VAT %", { type: "number", im: "decimal" })}
       ${f("officeWhatsApp", "Office WhatsApp number (for computers without sharing)", { type: "tel", ph: "082 123 4567" })}

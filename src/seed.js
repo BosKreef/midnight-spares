@@ -65,7 +65,9 @@ export function seedWorkers() {
 
 export function seedSettings() {
   return {
-    companyName: "Ruvan Construction",
+    companyName: "HSSE Consult & Trading",
+    companyAddress: "10 Mikro Street, LHP\nBloemfontein",
+    companyVatNo: "4920268523",
     tradingAs: "Midnight Spares",
     companyPhone: "",
     officeWhatsApp: "", // optional: number the slip is usually sent to

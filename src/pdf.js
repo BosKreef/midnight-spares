@@ -8,21 +8,23 @@ const OLIVE = [85, 94, 68];
 const TAN = [182, 122, 75];
 const DARK = [30, 29, 27];
 
-let logoData = null;
-async function logo() {
-  if (logoData !== null) return logoData;
+const images = {};
+async function image(url) {
+  if (url in images) return images[url];
   try {
-    const blob = await (await fetch("/logo.jpg")).blob();
-    logoData = await new Promise((res) => {
+    const r0 = await fetch(url);
+    if (!r0.ok) throw new Error();
+    const blob = await r0.blob();
+    images[url] = await new Promise((res) => {
       const r = new FileReader();
       r.onload = () => res(r.result);
       r.onerror = () => res("");
       r.readAsDataURL(blob);
     });
   } catch {
-    logoData = "";
+    images[url] = "";
   }
-  return logoData;
+  return images[url];
 }
 
 // Standard PDF fonts can't draw emoji or some symbols – keep text safe.
@@ -41,28 +43,37 @@ export async function buildSlipPDF(slip) {
   const W = doc.internal.pageSize.getWidth();
   const M = 14;
 
-  // ---- header (logo 42 mm square, text centred beside it)
-  const img = await logo();
-  const L = 42;
-  if (img) doc.addImage(img, "JPEG", M, 8, L, L);
-  const tx = img ? M + L + 6 : M;
+  // ---- header: title + slip details (left) · company logo + details (right)
+  const coLogo = await image("/company-logo.jpg");
+  const tx = M;
   doc.setFont("helvetica", "bold").setFontSize(22).setTextColor(...TAN);
-  doc.text("MIDNIGHT SPARES", tx, 24);
-  doc.setFontSize(12).setTextColor(...DARK);
-  doc.text("FITTINGS TAKEN FROM STORE", tx, 32);
-  doc.setFont("helvetica", "normal").setFontSize(9.5).setTextColor(90);
-  doc.text(safe([s.companyName, s.companyPhone].filter(Boolean).join("  |  ")), tx, 39);
-
-  doc.setFont("helvetica", "bold").setFontSize(13).setTextColor(...DARK);
-  doc.text(safe(slip.number), W - M, 22, { align: "right" });
+  doc.text("MIDNIGHT SPARES", tx, 17);
+  doc.setFontSize(11).setTextColor(...DARK);
+  doc.text("FITTINGS TAKEN FROM STORE", tx, 24);
+  doc.setFont("helvetica", "bold").setFontSize(14).setTextColor(...DARK);
+  doc.text(safe(slip.number), tx, 35);
   doc.setFont("helvetica", "normal").setFontSize(10).setTextColor(60);
-  doc.text(safe(fmtDay(slip.date)), W - M, 29, { align: "right" });
-  doc.text(`Time: ${fmtTime(slip.date)}`, W - M, 35, { align: "right" });
+  doc.text(safe(`${fmtDay(slip.date)}   ${fmtTime(slip.date)}`), tx, 42);
 
-  doc.setDrawColor(...TAN).setLineWidth(0.8).line(M, 55, W - M, 55);
+  // company block, right-aligned
+  const CL = 24;
+  if (coLogo) doc.addImage(coLogo, "JPEG", W - M - CL, 8, CL, CL);
+  let cy = coLogo ? 8 + CL + 5 : 14;
+  doc.setFont("helvetica", "bold").setFontSize(10).setTextColor(...DARK);
+  if (s.companyName) { doc.text(safe(s.companyName), W - M, cy, { align: "right" }); cy += 4.6; }
+  doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(70);
+  const coLines = [
+    ...String(s.companyAddress || "").split(/\n+/),
+    s.companyVatNo ? `VAT no. ${s.companyVatNo}` : "",
+    s.companyPhone ? `Tel: ${s.companyPhone}` : "",
+  ].map((l) => safe(l).trim()).filter(Boolean);
+  for (const line of coLines) { doc.text(line, W - M, cy, { align: "right" }); cy += 4.2; }
+
+  const lineY = Math.max(56, cy + 1);
+  doc.setDrawColor(...TAN).setLineWidth(0.8).line(M, lineY, W - M, lineY);
 
   // ---- who / what for
-  let y = 63;
+  let y = lineY + 8;
   const field = (label, value) => {
     doc.setFont("helvetica", "bold").setFontSize(10).setTextColor(...DARK);
     doc.text(label, M, y);
@@ -95,7 +106,7 @@ export async function buildSlipPDF(slip) {
     alternateRowStyles: { fillColor: [247, 244, 238] },
     columnStyles: {
       0: { cellWidth: 9, halign: "center" },
-      1: { cellWidth: prices ? 28 : 32, fontSize: 8 },
+      1: { cellWidth: prices ? 31 : 34, fontSize: 7.5 },
       3: { cellWidth: prices ? 11 : 14, halign: "center", fontStyle: "bold", fontSize: 12 },
       ...(prices ? { 4: { cellWidth: 23, halign: "right" }, 5: { cellWidth: 23, halign: "right" }, 6: { cellWidth: 25, halign: "right", fontStyle: "bold" } } : {}),
     },

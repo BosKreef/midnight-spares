@@ -98,6 +98,14 @@ export async function initStore() {
     await Promise.all(["settings", "catalog", "categories", "workers", "meta"].map((k) => writeKey(k, state[k])));
   }
   state.settings = { ...seedSettings(), ...state.settings };
+  // One-time: phones set up with the old placeholder company get the HSSE details
+  if (state.settings.companyName === "Ruvan Construction") {
+    const d = seedSettings();
+    state.settings.companyName = d.companyName;
+    if (!state.settings.companyAddress) state.settings.companyAddress = d.companyAddress;
+    if (!state.settings.companyVatNo) state.settings.companyVatNo = d.companyVatNo;
+    await writeKey("settings", state.settings);
+  }
   // One-time: phones set up before prices became the default get prices switched on
   if (!state.meta.pricesDefaultOn) {
     state.settings.showPrices = true;
