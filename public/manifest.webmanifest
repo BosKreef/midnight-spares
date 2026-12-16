@@ -1,0 +1,16 @@
+{
+  "name": "Midnight Spares",
+  "short_name": "Midnight Spares",
+  "description": "Book spares on job cards, share by WhatsApp or email, and build weekly client invoices.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1E1D1B",
+  "theme_color": "#1E1D1B",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
