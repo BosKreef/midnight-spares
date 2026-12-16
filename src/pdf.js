@@ -78,7 +78,7 @@ export async function buildSlipPDF(slip) {
   const head = [["#", "Code", "Description", "Qty", ...(prices ? ["Unit excl. VAT", "Unit incl. VAT", "Total incl. VAT"] : [])]];
   const body = slip.items.map((it, i) => [
     i + 1,
-    safe(it.code.startsWith("NEW-") ? "new" : it.code),
+    safe(it.code),
     safe(it.name),
     it.qty,
     ...(prices ? (it.priceIncl ? [money(excl(it.priceIncl)), money(it.priceIncl), money(it.qty * it.priceIncl)] : ["-", "-", "-"]) : []),
@@ -94,7 +94,7 @@ export async function buildSlipPDF(slip) {
     alternateRowStyles: { fillColor: [247, 244, 238] },
     columnStyles: {
       0: { cellWidth: 9, halign: "center" },
-      1: { cellWidth: prices ? 26 : 30, fontSize: prices ? 7.5 : 8.5 },
+      1: { cellWidth: prices ? 28 : 32, fontSize: 8 },
       3: { cellWidth: prices ? 11 : 14, halign: "center", fontStyle: "bold", fontSize: 12 },
       ...(prices ? { 4: { cellWidth: 23, halign: "right" }, 5: { cellWidth: 23, halign: "right" }, 6: { cellWidth: 25, halign: "right", fontStyle: "bold" } } : {}),
     },
